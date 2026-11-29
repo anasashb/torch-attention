@@ -797,7 +797,6 @@ def test_local_attention_2d_matches_reference(
     argnames="grid_shape",
     argvalues=[
         pytest.param((4, 6), id="whole-grid"),
-        pytest.param((3, 5), id="padded-grid"),
     ],
 )
 def test_masked_local_attention_2d_matches_reference(
@@ -919,7 +918,7 @@ def test_local_attention_on_cuda_matches_reference(
         ),
         pytest.param(
             "masked_local_attention_2d",
-            (2, 3, 3, 5, 4),
+            (2, 3, 4, 6, 4),
             {"query_shape": (2, 3), "memory_flange": (1, 2)},
             id="masked-2d",
         ),

@@ -358,3 +358,34 @@ def test_local_attention_1d_sees_block_and_filter_width(
         end = (position // block_length + 1) * block_length + filter_width
         visible = (positions >= start) & (positions < end)
         assert torch.equal(input=output[0, 0, position] > 0, other=visible)
+
+
+@pytest.mark.parametrize(
+    argnames="memory_flange",
+    argvalues=[
+        pytest.param((0, 0), id="no-flange"),
+        pytest.param((1, 2), id="top-and-left"),
+    ],
+)
+def test_masked_local_attention_2d_ignores_padding(
+    memory_flange: tuple[int, int],
+) -> None:
+    """Checks that real 2D queries put no attention weight on padding."""
+    height, width = 3, 5
+    positions = height * width
+    shape = (1, 1, height, width, positions)
+    # Zero queries spread weight evenly over every unmasked key, and one-hot
+    # values give each real position its own slot, so a total below one
+    # means some weight went to zero-valued padding.
+    q = torch.zeros(size=shape)
+    k = torch.ones(size=shape)
+    v = torch.reshape(input=torch.eye(n=positions), shape=shape)
+
+    output = local_attention.masked_local_attention_2d(
+        q=q, k=k, v=v, query_shape=(2, 3), memory_flange=memory_flange
+    )
+
+    torch.testing.assert_close(
+        actual=torch.sum(input=output, dim=-1),
+        expected=torch.ones(size=(1, 1, height, width)),
+    )
