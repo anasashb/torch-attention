@@ -23,9 +23,7 @@
 
 """Utilities for attention."""
 
-import functools
 import math
-import operator
 
 import numpy as np
 import torch
@@ -620,29 +618,16 @@ def gather_indices_2d(
     x: Tensor, block_shape: tuple[int, int], block_stride: tuple[int, int]
 ) -> Tensor:
     """Getting gather indices."""
-    # making an identity matrix kernel
-    kernel = torch.eye(
-        n=block_shape[0] * block_shape[1], dtype=torch.float32, device=x.device
-    )
-    kernel = reshape_range(
-        tensor=kernel, i=0, j=1, shape=[block_shape[0], block_shape[1], 1]
-    )
-    # making indices [1, h, w, 1] to appy convs
     x_shape = shape_list(x=x)
     indices = torch.arange(end=x_shape[2] * x_shape[3], device=x.device)
-    indices = torch.reshape(input=indices, shape=[1, x_shape[2], x_shape[3], 1])
-    indices = F.conv2d(
-        input=torch.permute(
-            input=indices.to(dtype=torch.float32), dims=[0, 3, 1, 2]
-        ),
-        weight=torch.permute(input=kernel, dims=[3, 2, 0, 1]),
-        stride=block_stride,
-    )
-    indices = torch.permute(input=indices, dims=[0, 2, 3, 1])
+    indices = torch.reshape(input=indices, shape=[x_shape[2], x_shape[3]])
+    indices = indices.unfold(
+        dimension=0, size=block_shape[0], step=block_stride[0]
+    ).unfold(dimension=1, size=block_shape[1], step=block_stride[1])
     # making indices [num_blocks, dim] to gather
-    dims = shape_list(x=indices)[:3]
-    num_blocks = functools.reduce(operator.mul, dims, 1)
-    indices = torch.reshape(input=indices, shape=[num_blocks, -1])
+    indices = torch.reshape(
+        input=indices, shape=[-1, block_shape[0] * block_shape[1]]
+    )
     return indices.to(dtype=torch.int32)
 
 
