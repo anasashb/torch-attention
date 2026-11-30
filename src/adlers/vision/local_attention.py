@@ -810,6 +810,9 @@ def masked_local_attention_2d(
         input=center_attention_bias,
         dims=[v_center_shape[0], v_center_shape[1], v_center_shape[2], 1, 1],
     )
+    center_attention_bias = center_attention_bias + torch.unsqueeze(
+        input=embedding_to_padding(emb=k_center) * -1e9, dim=-2
+    )
     if padding_mask is not None:
         # Combine the mask for padding and visible region.
         attention_bias = torch.cat(
