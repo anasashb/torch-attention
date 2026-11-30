@@ -389,3 +389,41 @@ def test_masked_local_attention_2d_ignores_padding(
         actual=torch.sum(input=output, dim=-1),
         expected=torch.ones(size=(1, 1, height, width)),
     )
+
+
+@pytest.mark.skipif(
+    condition=not torch.cuda.is_available(), reason="needs a CUDA device"
+)
+def test_gather_indices_2d_stays_exact_under_tf32(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Checks that CUDA gather indices stay exact past 2048 positions."""
+    # TF32 keeps 11 significant bits, so 2049 is the first position a TF32
+    # convolution can round, and a 64x64 grid reaches 4095.
+    monkeypatch.setattr(
+        target=torch.backends.cudnn, name="allow_tf32", value=True
+    )
+    height = width = 64
+    block = 8
+    x = torch.zeros(size=(1, 1, height, width, 1), device="cuda")
+
+    indices = local_attention.gather_indices_2d(
+        x=x, block_shape=(block, block), block_stride=(block, block)
+    )
+
+    expected = torch.tensor(
+        data=[
+            [
+                (block_row * block + row) * width + block_col * block + col
+                for row in range(block)
+                for col in range(block)
+            ]
+            for block_row in range(height // block)
+            for block_col in range(width // block)
+        ],
+        dtype=torch.int32,
+        device="cuda",
+    )
+    torch.testing.assert_close(
+        actual=indices, expected=expected, rtol=0.0, atol=0.0
+    )
