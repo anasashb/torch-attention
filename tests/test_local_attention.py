@@ -22,7 +22,7 @@ def test_masked_local_attention_1d_ignores_later_positions(
     generator = torch.Generator().manual_seed(66)
     shape = (2, 3, length, 4)
     q, k, v = (torch.randn(size=shape, generator=generator) for _ in range(3))
-    output = local_attention.masked_local_attention_1d(
+    output = local_attention._masked_local_attention_1d(
         query=q, key=k, value=v, block_length=block_length
     )
 
@@ -34,7 +34,7 @@ def test_masked_local_attention_1d_ignores_later_positions(
             changed[:, :, position] = torch.randn(
                 size=(2, 3, 4), generator=generator
             )
-        changed_output = local_attention.masked_local_attention_1d(
+        changed_output = local_attention._masked_local_attention_1d(
             query=changed_q,
             key=changed_k,
             value=changed_v,
@@ -82,7 +82,7 @@ def test_masked_local_attention_2d_ignores_later_positions(
     generator = torch.Generator().manual_seed(66)
     shape = (2, 3, height, width, 4)
     q, k, v = (torch.randn(size=shape, generator=generator) for _ in range(3))
-    output = local_attention.masked_local_attention_2d(
+    output = local_attention._masked_local_attention_2d(
         query=q,
         key=k,
         value=v,
@@ -106,7 +106,7 @@ def test_masked_local_attention_2d_ignores_later_positions(
                 changed[:, :, row, col] = torch.randn(
                     size=(2, 3, 4), generator=generator
                 )
-            changed_output = local_attention.masked_local_attention_2d(
+            changed_output = local_attention._masked_local_attention_2d(
                 query=changed_q,
                 key=changed_k,
                 value=changed_v,
@@ -135,7 +135,7 @@ def test_masked_local_attention_1d_matches_pinned_tensor2tensor_behavior(
         batch_size=1, num_heads=1, num_queries=7, num_keys=7, head_dim=2
     )
 
-    output = local_attention.masked_local_attention_1d(
+    output = local_attention._masked_local_attention_1d(
         query=query, key=key, value=value, block_length=2
     )
 
@@ -165,7 +165,7 @@ def test_local_attention_1d_matches_pinned_tensor2tensor_behavior(
         batch_size=1, num_heads=1, num_queries=7, num_keys=7, head_dim=2
     )
 
-    output = local_attention.local_attention_1d(
+    output = local_attention._local_attention_1d(
         query=query, key=key, value=value, block_length=2, filter_width=1
     )
 
@@ -198,7 +198,7 @@ def test_masked_local_attention_2d_matches_pinned_tensor2tensor_behavior(
         )
     )
 
-    output = local_attention.masked_local_attention_2d(
+    output = local_attention._masked_local_attention_2d(
         query=query,
         key=key,
         value=value,
@@ -252,7 +252,7 @@ def test_local_attention_2d_matches_pinned_tensor2tensor_behavior(
         )
     )
 
-    output = local_attention.local_attention_2d(
+    output = local_attention._local_attention_2d(
         query=query,
         key=key,
         value=value,
@@ -311,7 +311,7 @@ def test_local_attention_2d_sees_query_block_and_flange(
     k = torch.ones(size=shape)
     v = torch.reshape(input=torch.eye(n=positions), shape=shape)
 
-    output = local_attention.local_attention_2d(
+    output = local_attention._local_attention_2d(
         query=q,
         key=k,
         value=v,
@@ -359,7 +359,7 @@ def test_local_attention_1d_sees_block_and_filter_width(
     k = torch.ones(size=(1, 1, length, 1))
     v = torch.reshape(input=torch.eye(n=length), shape=(1, 1, length, length))
 
-    output = local_attention.local_attention_1d(
+    output = local_attention._local_attention_1d(
         query=q,
         key=k,
         value=v,
@@ -396,7 +396,7 @@ def test_masked_local_attention_2d_ignores_padding(
     k = torch.ones(size=shape)
     v = torch.reshape(input=torch.eye(n=positions), shape=shape)
 
-    output = local_attention.masked_local_attention_2d(
+    output = local_attention._masked_local_attention_2d(
         query=q, key=k, value=v, query_shape=(2, 3), memory_flange=memory_flange
     )
 
@@ -422,7 +422,7 @@ def test_gather_indices_2d_stays_exact_under_tf32(
     block = 8
     x = torch.zeros(size=(1, 1, height, width, 1), device="cuda")
 
-    indices = local_attention.gather_indices_2d(
+    indices = local_attention._gather_indices_2d(
         x=x, block_shape=(block, block), block_stride=(block, block)
     )
 

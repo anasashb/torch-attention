@@ -30,7 +30,7 @@ from torch import Tensor
 from torch.nn import functional as F
 
 
-def ones_matrix_band_part(
+def _ones_matrix_band_part(
     rows: int,
     cols: int,
     num_lower: int,
@@ -63,7 +63,7 @@ def ones_matrix_band_part(
     return band
 
 
-def embedding_to_padding(emb: Tensor) -> Tensor:
+def _embedding_to_padding(emb: Tensor) -> Tensor:
     """Calculates the padding mask based on which embeddings are all zero.
 
     We have hacked symbol_modality to return all-zero embeddings for padding.
@@ -79,7 +79,7 @@ def embedding_to_padding(emb: Tensor) -> Tensor:
     return torch.eq(input=emb_sum, other=0.0).to(dtype=torch.float32)
 
 
-def attention_bias_local(
+def _attention_bias_local(
     length: int,
     max_backward: int,
     max_forward: int,
@@ -102,7 +102,7 @@ def attention_bias_local(
     Returns:
       a `Tensor` with shape [1, 1, length, length].
     """
-    band = ones_matrix_band_part(
+    band = _ones_matrix_band_part(
         rows=length,
         cols=length,
         num_lower=max_backward,
@@ -113,7 +113,7 @@ def attention_bias_local(
     return -1e9 * (1.0 - band)
 
 
-def attention_bias_lower_triangle(
+def _attention_bias_lower_triangle(
     length: int, device: torch.device | None = None
 ) -> Tensor:
     """Create an bias tensor to be added to attention logits.
@@ -126,12 +126,12 @@ def attention_bias_lower_triangle(
     Returns:
       a `Tensor` with shape [1, 1, length, length].
     """
-    return attention_bias_local(
+    return _attention_bias_local(
         length=length, max_backward=-1, max_forward=0, device=device
     )
 
 
-def dot_product_attention(
+def _dot_product_attention(
     query: Tensor,
     key: Tensor,
     value: Tensor,
@@ -165,7 +165,7 @@ def dot_product_attention(
     return torch.matmul(input=weights, other=value)
 
 
-def masked_local_attention_1d(
+def _masked_local_attention_1d(
     query: Tensor,
     key: Tensor,
     value: Tensor,
@@ -209,11 +209,11 @@ def masked_local_attention_1d(
     first_key = key[:, :, :block_length]
     first_value = value[:, :, :block_length]
 
-    first_output = dot_product_attention(
+    first_output = _dot_product_attention(
         query=first_query,
         key=first_key,
         value=first_value,
-        bias=attention_bias_lower_triangle(
+        bias=_attention_bias_lower_triangle(
             length=block_length, device=query.device
         ),
         dropout_rate=dropout_rate,
@@ -255,7 +255,7 @@ def masked_local_attention_1d(
     local_length = local_key.shape[3]
 
     # make sure source_pos <= target_pos
-    good_part = ones_matrix_band_part(
+    good_part = _ones_matrix_band_part(
         rows=block_length,
         cols=local_length,
         num_lower=-1,
@@ -267,7 +267,7 @@ def masked_local_attention_1d(
     # TODO(noam): figure out how to show a summary for the remaining blocks.
     # The naive way currently causes errors due to empty tensors.
     # output: [batch, heads, num_blocks-1, block_length, depth_v]
-    tail_output = dot_product_attention(
+    tail_output = _dot_product_attention(
         query=tail_query,
         key=local_key,
         value=local_value,
@@ -306,7 +306,7 @@ def _make_local_block(
     )
 
 
-def local_attention_1d(
+def _local_attention_1d(
     query: Tensor,
     key: Tensor,
     value: Tensor,
@@ -355,7 +355,7 @@ def local_attention_1d(
     # Set up query blocks.
     # [batch, heads, blocks_q, block_length, depth_k]
     query = pad_to_multiple(x=query, pad_length=block_length)
-    query = reshape_by_blocks(
+    query = _reshape_by_blocks(
         x=query, x_shape=list(query.shape), memory_block_size=block_length
     )
     total_query_blocks = query.shape[2]
@@ -372,10 +372,10 @@ def local_attention_1d(
     value = pad_l_and_r(
         x=value, pad_length=filter_width + block_length - remaining_items
     )
-    key = reshape_by_blocks(
+    key = _reshape_by_blocks(
         x=key, x_shape=list(key.shape), memory_block_size=block_length
     )
-    value = reshape_by_blocks(
+    value = _reshape_by_blocks(
         x=value, x_shape=list(value.shape), memory_block_size=block_length
     )
 
@@ -417,11 +417,11 @@ def local_attention_1d(
     value = torch.cat(tensors=[s[1] for s in slices], dim=3)
 
     attention_bias = torch.unsqueeze(
-        input=embedding_to_padding(emb=key) * -1e9, dim=-2
+        input=_embedding_to_padding(emb=key) * -1e9, dim=-2
     )
     value_head_dim = value.shape[-1]
 
-    output = dot_product_attention(
+    output = _dot_product_attention(
         query=query,
         key=key,
         value=value,
@@ -437,7 +437,7 @@ def local_attention_1d(
     return output
 
 
-def reshape_by_blocks(
+def _reshape_by_blocks(
     x: Tensor, x_shape: list[int], memory_block_size: int
 ) -> Tensor:
     """Reshapes input by splitting its length over blocks of memory_block_size.
@@ -464,7 +464,7 @@ def reshape_by_blocks(
     return x
 
 
-def local_attention_2d(
+def _local_attention_2d(
     query: Tensor,
     key: Tensor,
     value: Tensor,
@@ -494,9 +494,9 @@ def local_attention_2d(
     value_shape = value.shape
 
     # Pad query, key, value to ensure multiple of corresponding lengths.
-    query = pad_to_multiple_2d(x=query, block_shape=query_shape)
-    key = pad_to_multiple_2d(x=key, block_shape=query_shape)
-    value = pad_to_multiple_2d(x=value, block_shape=query_shape)
+    query = _pad_to_multiple_2d(x=query, block_shape=query_shape)
+    key = _pad_to_multiple_2d(x=key, block_shape=query_shape)
+    value = _pad_to_multiple_2d(x=value, block_shape=query_shape)
     paddings = [
         [0, 0],
         [0, 0],
@@ -512,28 +512,28 @@ def local_attention_2d(
     )
 
     # Set up query blocks.
-    query_indices = gather_indices_2d(
+    query_indices = _gather_indices_2d(
         x=query, block_shape=query_shape, block_stride=query_shape
     )
-    query_blocks = gather_blocks_2d(x=query, indices=query_indices)
+    query_blocks = _gather_blocks_2d(x=query, indices=query_indices)
 
     # Set up key and value blocks.
     memory_shape = (
         query_shape[0] + 2 * memory_flange[0],
         query_shape[1] + 2 * memory_flange[1],
     )
-    key_value_indices = gather_indices_2d(
+    key_value_indices = _gather_indices_2d(
         x=key, block_shape=memory_shape, block_stride=query_shape
     )
-    key_blocks = gather_blocks_2d(x=key, indices=key_value_indices)
-    value_blocks = gather_blocks_2d(x=value, indices=key_value_indices)
+    key_blocks = _gather_blocks_2d(x=key, indices=key_value_indices)
+    value_blocks = _gather_blocks_2d(x=value, indices=key_value_indices)
 
     attention_bias = torch.unsqueeze(
-        input=embedding_to_padding(emb=key_blocks).to(dtype=torch.float32)
+        input=_embedding_to_padding(emb=key_blocks).to(dtype=torch.float32)
         * -1e9,
         dim=-2,
     )
-    output = dot_product_attention(
+    output = _dot_product_attention(
         query=query_blocks,
         key=key_blocks,
         value=value_blocks,
@@ -542,7 +542,7 @@ def local_attention_2d(
     )
     # Put representations back into original shapes.
     padded_query_shape = list(query.shape)
-    output = scatter_blocks_2d(
+    output = _scatter_blocks_2d(
         x=output, indices=query_indices, shape=padded_query_shape
     )
 
@@ -551,7 +551,7 @@ def local_attention_2d(
     return output
 
 
-def pad_to_multiple_2d(x: Tensor, block_shape: tuple[int, int]) -> Tensor:
+def _pad_to_multiple_2d(x: Tensor, block_shape: tuple[int, int]) -> Tensor:
     """Making sure x is a multiple of shape.
 
     Args:
@@ -576,17 +576,17 @@ def pad_to_multiple_2d(x: Tensor, block_shape: tuple[int, int]) -> Tensor:
     return padded_x
 
 
-def reshape_range(tensor: Tensor, i: int, j: int, shape: list[int]) -> Tensor:
+def _reshape_range(tensor: Tensor, i: int, j: int, shape: list[int]) -> Tensor:
     """Reshapes a tensor between dimensions i and j."""
     t_shape = list(tensor.shape)
     target_shape = t_shape[:i] + shape + t_shape[j:]
     return torch.reshape(input=tensor, shape=target_shape)
 
 
-def gather_blocks_2d(x: Tensor, indices: Tensor) -> Tensor:
+def _gather_blocks_2d(x: Tensor, indices: Tensor) -> Tensor:
     """Gathers flattened blocks from x."""
     x_shape = x.shape
-    x = reshape_range(tensor=x, i=2, j=4, shape=[math.prod(x_shape[2:4])])
+    x = _reshape_range(tensor=x, i=2, j=4, shape=[math.prod(x_shape[2:4])])
     # [length, batch, heads, dim]
     x_t = torch.permute(input=x, dims=[2, 0, 1, 3])
     x_new = x_t[indices]
@@ -594,7 +594,7 @@ def gather_blocks_2d(x: Tensor, indices: Tensor) -> Tensor:
     return torch.permute(input=x_new, dims=[2, 3, 0, 1, 4])
 
 
-def scatter_blocks_2d(x: Tensor, indices: Tensor, shape: list[int]) -> Tensor:
+def _scatter_blocks_2d(x: Tensor, indices: Tensor, shape: list[int]) -> Tensor:
     """scatters blocks from x into shape with indices."""
     x_shape = x.shape
     # [length, batch, heads, dim]
@@ -613,7 +613,7 @@ def scatter_blocks_2d(x: Tensor, indices: Tensor, shape: list[int]) -> Tensor:
     return torch.reshape(input=scattered_x, shape=shape)
 
 
-def gather_indices_2d(
+def _gather_indices_2d(
     x: Tensor, block_shape: tuple[int, int], block_stride: tuple[int, int]
 ) -> Tensor:
     """Getting gather indices."""
@@ -630,7 +630,7 @@ def gather_indices_2d(
     return indices.to(dtype=torch.int32)
 
 
-def get_memory_region(
+def _get_memory_region(
     x: Tensor,
     query_block_shape: tuple[int, int],
     memory_flange: tuple[int, int],
@@ -651,8 +651,8 @@ def get_memory_region(
     """
     # Padding x to be multiple of query_shape and then
     # extracting the memory blocks from the same regions as the query blocks
-    x_query_padded = pad_to_multiple_2d(x=x, block_shape=query_block_shape)
-    x_center = gather_blocks_2d(x=x_query_padded, indices=query_indices)
+    x_query_padded = _pad_to_multiple_2d(x=x, block_shape=query_block_shape)
+    x_center = _gather_blocks_2d(x=x_query_padded, indices=query_indices)
     # Then padding the flange region
     paddings = [
         [0, 0],
@@ -680,12 +680,12 @@ def get_memory_region(
             :,
         ]
         left_memory_shape = (query_block_shape[0], memory_flange[1])
-        left_indices = gather_indices_2d(
+        left_indices = _gather_indices_2d(
             x=left_x_region,
             block_shape=left_memory_shape,
             block_stride=query_block_shape,
         )
-        left_x = gather_blocks_2d(x=left_x_region, indices=left_indices)
+        left_x = _gather_blocks_2d(x=left_x_region, indices=left_indices)
     # if no top region
     if memory_flange[0] > 0:
         top_x_region = x_memory_padded[:, :, : -query_block_shape[0], :, :]
@@ -695,13 +695,13 @@ def get_memory_region(
             query_block_shape[1] + 2 * memory_flange[1],
         )
 
-        top_indices = gather_indices_2d(
+        top_indices = _gather_indices_2d(
             x=top_x_region,
             block_shape=top_memory_shape,
             block_stride=query_block_shape,
         )
 
-        top_x = gather_blocks_2d(x=top_x_region, indices=top_indices)
+        top_x = _gather_blocks_2d(x=top_x_region, indices=top_indices)
     x_flange = None
     if top_x is not None and left_x is not None:
         x_flange = torch.cat(tensors=[top_x, left_x], dim=3)
@@ -710,7 +710,7 @@ def get_memory_region(
     return x_flange, x_center
 
 
-def masked_local_attention_2d(
+def _masked_local_attention_2d(
     query: Tensor,
     key: Tensor,
     value: Tensor,
@@ -743,22 +743,22 @@ def masked_local_attention_2d(
     value_shape = value.shape
 
     # Pad query to ensure multiple of corresponding lengths.
-    query = pad_to_multiple_2d(x=query, block_shape=query_shape)
+    query = _pad_to_multiple_2d(x=query, block_shape=query_shape)
 
     # Set up query blocks.
-    query_indices = gather_indices_2d(
+    query_indices = _gather_indices_2d(
         x=query, block_shape=query_shape, block_stride=query_shape
     )
-    query_blocks = gather_blocks_2d(x=query, indices=query_indices)
+    query_blocks = _gather_blocks_2d(x=query, indices=query_indices)
 
     # Set up key and value blocks.
-    key_flange, key_center = get_memory_region(
+    key_flange, key_center = _get_memory_region(
         x=key,
         query_block_shape=query_shape,
         memory_flange=memory_flange,
         query_indices=query_indices,
     )
-    value_flange, value_center = get_memory_region(
+    value_flange, value_center = _get_memory_region(
         x=value,
         query_block_shape=query_shape,
         memory_flange=memory_flange,
@@ -776,13 +776,13 @@ def masked_local_attention_2d(
     padding_mask = None
     if key_flange is not None:
         padding_mask = torch.unsqueeze(
-            input=embedding_to_padding(emb=key_flange) * -1e9, dim=-2
+            input=_embedding_to_padding(emb=key_flange) * -1e9, dim=-2
         )
         padding_mask = torch.tile(
             input=padding_mask, dims=[1, 1, 1, query_elements, 1]
         )
 
-    center_attention_bias = attention_bias_lower_triangle(
+    center_attention_bias = _attention_bias_lower_triangle(
         length=query_elements, device=query.device
     )
     center_attention_bias = torch.reshape(
@@ -801,7 +801,7 @@ def masked_local_attention_2d(
         ],
     )
     center_attention_bias = center_attention_bias + torch.unsqueeze(
-        input=embedding_to_padding(emb=key_center) * -1e9, dim=-2
+        input=_embedding_to_padding(emb=key_center) * -1e9, dim=-2
     )
     if padding_mask is not None:
         # Combine the mask for padding and visible region.
@@ -811,7 +811,7 @@ def masked_local_attention_2d(
     else:
         attention_bias = center_attention_bias
 
-    output = dot_product_attention(
+    output = _dot_product_attention(
         query=query_blocks,
         key=key_blocks,
         value=value_blocks,
@@ -820,7 +820,7 @@ def masked_local_attention_2d(
     )
     # Put representations back into original shapes.
     padded_query_shape = list(query.shape)
-    output = scatter_blocks_2d(
+    output = _scatter_blocks_2d(
         x=output, indices=query_indices, shape=padded_query_shape
     )
 

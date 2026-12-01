@@ -50,7 +50,7 @@ def test_embedding_to_padding_matches_reference(
     emb[..., -2:, :] = 0.0
 
     expected = common_attention.embedding_to_padding(emb=tf.constant(value=emb))
-    actual = local_attention.embedding_to_padding(emb=torch.from_numpy(emb))
+    actual = local_attention._embedding_to_padding(emb=torch.from_numpy(emb))
 
     torch.testing.assert_close(
         actual=actual,
@@ -89,7 +89,7 @@ def test_ones_matrix_band_part_matches_reference(
     expected = common_attention.ones_matrix_band_part(
         **arguments, out_shape=out_shape
     )
-    actual = local_attention.ones_matrix_band_part(
+    actual = local_attention._ones_matrix_band_part(
         **arguments, out_shape=out_shape
     )
 
@@ -120,7 +120,7 @@ def test_attention_bias_local_matches_reference(
     expected = common_attention.attention_bias_local(
         length=length, max_backward=max_backward, max_forward=max_forward
     )
-    actual = local_attention.attention_bias_local(
+    actual = local_attention._attention_bias_local(
         length=length, max_backward=max_backward, max_forward=max_forward
     )
 
@@ -139,7 +139,7 @@ def test_attention_bias_lower_triangle_matches_reference(
 ) -> None:
     """Checks attention_bias_lower_triangle against Tensor2Tensor."""
     expected = common_attention.attention_bias_lower_triangle(length=length)
-    actual = local_attention.attention_bias_lower_triangle(length=length)
+    actual = local_attention._attention_bias_lower_triangle(length=length)
 
     torch.testing.assert_close(
         actual=actual,
@@ -193,7 +193,7 @@ def test_dot_product_attention_matches_reference(
         dropout_rate=0.0,
         make_image_summary=False,
     )
-    actual = local_attention.dot_product_attention(
+    actual = local_attention._dot_product_attention(
         query=torch.from_numpy(q),
         key=torch.from_numpy(k),
         value=torch.from_numpy(v),
@@ -272,7 +272,7 @@ def test_reshape_by_blocks_matches_reference(
         x_shape=list(shape),
         memory_block_size=memory_block_size,
     )
-    actual = local_attention.reshape_by_blocks(
+    actual = local_attention._reshape_by_blocks(
         x=torch.from_numpy(x),
         x_shape=list(shape),
         memory_block_size=memory_block_size,
@@ -314,7 +314,7 @@ def test_masked_local_attention_1d_matches_reference(
         block_length=block_length,
         dropout_rate=0.0,
     )
-    actual = local_attention.masked_local_attention_1d(
+    actual = local_attention._masked_local_attention_1d(
         query=torch.from_numpy(q),
         key=torch.from_numpy(k),
         value=torch.from_numpy(v),
@@ -359,7 +359,7 @@ def test_local_attention_1d_matches_reference(
         block_length=block_length,
         filter_width=filter_width,
     )
-    actual = local_attention.local_attention_1d(
+    actual = local_attention._local_attention_1d(
         query=torch.from_numpy(q),
         key=torch.from_numpy(k),
         value=torch.from_numpy(v),
@@ -397,7 +397,7 @@ def test_pad_to_multiple_2d_matches_reference(
     expected = common_attention.pad_to_multiple_2d(
         x=tf.constant(value=x), block_shape=block_shape
     )
-    actual = local_attention.pad_to_multiple_2d(
+    actual = local_attention._pad_to_multiple_2d(
         x=torch.from_numpy(x), block_shape=block_shape
     )
 
@@ -431,7 +431,7 @@ def test_reshape_range_matches_reference(
     expected = common_attention.reshape_range(
         tensor=tf.constant(value=tensor), i=i, j=j, shape=new_shape
     )
-    actual = local_attention.reshape_range(
+    actual = local_attention._reshape_range(
         tensor=torch.from_numpy(tensor), i=i, j=j, shape=new_shape
     )
 
@@ -474,7 +474,7 @@ def test_gather_blocks_2d_matches_reference(
     expected = common_attention.gather_blocks_2d(
         x=tf.constant(value=x), indices=tf.constant(value=index_table)
     )
-    actual = local_attention.gather_blocks_2d(
+    actual = local_attention._gather_blocks_2d(
         x=torch.from_numpy(x), indices=torch.from_numpy(index_table)
     )
 
@@ -525,7 +525,7 @@ def test_scatter_blocks_2d_matches_reference(
         indices=tf.constant(value=index_table),
         shape=shape,
     )
-    actual = local_attention.scatter_blocks_2d(
+    actual = local_attention._scatter_blocks_2d(
         x=torch.from_numpy(x),
         indices=torch.from_numpy(index_table),
         shape=shape,
@@ -562,7 +562,7 @@ def test_gather_indices_2d_matches_reference(
         block_shape=block_shape,
         block_stride=block_stride,
     )
-    actual = local_attention.gather_indices_2d(
+    actual = local_attention._gather_indices_2d(
         x=torch.from_numpy(x),
         block_shape=block_shape,
         block_stride=block_stride,
@@ -619,7 +619,7 @@ def test_get_memory_region_matches_reference(
         memory_flange=memory_flange,
         q_indices=tf.constant(value=q_indices),
     )
-    actual_flange, actual_center = local_attention.get_memory_region(
+    actual_flange, actual_center = local_attention._get_memory_region(
         x=torch.from_numpy(x),
         query_block_shape=(2, 3),
         memory_flange=memory_flange,
@@ -673,7 +673,7 @@ def test_local_attention_2d_matches_reference(
         query_shape=query_shape,
         memory_flange=memory_flange,
     )
-    actual = local_attention.local_attention_2d(
+    actual = local_attention._local_attention_2d(
         query=torch.from_numpy(q),
         key=torch.from_numpy(k),
         value=torch.from_numpy(v),
@@ -724,7 +724,7 @@ def test_masked_local_attention_2d_matches_reference(
         query_shape=(2, 3),
         memory_flange=memory_flange,
     )
-    actual = local_attention.masked_local_attention_2d(
+    actual = local_attention._masked_local_attention_2d(
         query=torch.from_numpy(q),
         key=torch.from_numpy(k),
         value=torch.from_numpy(v),
@@ -791,7 +791,7 @@ def test_local_attention_on_cuda_matches_reference(
         v=tf.constant(value=v),
         **options,
     )
-    actual = getattr(local_attention, function_name)(
+    actual = getattr(local_attention, f"_{function_name}")(
         query=torch.from_numpy(q).to(device="cuda"),
         key=torch.from_numpy(k).to(device="cuda"),
         value=torch.from_numpy(v).to(device="cuda"),
@@ -861,7 +861,7 @@ def test_local_attention_gradients_match_reference(
     torch_inputs = [
         torch.from_numpy(array).requires_grad_() for array in (q, k, v)
     ]
-    torch_output = getattr(local_attention, function_name)(
+    torch_output = getattr(local_attention, f"_{function_name}")(
         query=torch_inputs[0],
         key=torch_inputs[1],
         value=torch_inputs[2],
