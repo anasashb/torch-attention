@@ -30,11 +30,6 @@ from torch import Tensor
 from torch.nn import functional as F
 
 
-def shape_list(x: Tensor) -> list[int]:
-    """Return list of dims, statically where possible."""
-    return list(x.shape)
-
-
 def ones_matrix_band_part(
     rows: int,
     cols: int,
@@ -193,8 +188,8 @@ def masked_local_attention_1d(
     Returns:
       a Tensor of shape [batch, heads, length, depth_v]
     """
-    batch, heads, length, head_dim = shape_list(x=query)
-    value_head_dim = shape_list(x=value)[-1]
+    batch, heads, length, head_dim = query.shape
+    value_head_dim = value.shape[-1]
     # If (length < 2 * block_length), then we use only one block.
     block_length = length if length < block_length * 2 else block_length
 
@@ -257,7 +252,7 @@ def masked_local_attention_1d(
         input=tail_query,
         shape=[batch, heads, num_blocks - 1, block_length, head_dim],
     )
-    local_length = shape_list(x=local_key)[3]
+    local_length = local_key.shape[3]
 
     # make sure source_pos <= target_pos
     good_part = ones_matrix_band_part(
@@ -347,11 +342,11 @@ def local_attention_1d(
             f" {tuple(value.shape[:-1])} are incompatible"
         )
 
-    batch_size, num_heads, original_length, _ = shape_list(x=query)
+    batch_size, num_heads, original_length, _ = query.shape
 
     # Pad query, key, value to ensure multiple of corresponding lengths.
     def pad_to_multiple(x: Tensor, pad_length: int) -> Tensor:
-        x_length = shape_list(x=x)[2]
+        x_length = x.shape[2]
         return F.pad(input=x, pad=(0, 0, 0, -x_length % pad_length))
 
     def pad_l_and_r(x: Tensor, pad_length: int) -> Tensor:
@@ -361,9 +356,9 @@ def local_attention_1d(
     # [batch, heads, blocks_q, block_length, depth_k]
     query = pad_to_multiple(x=query, pad_length=block_length)
     query = reshape_by_blocks(
-        x=query, x_shape=shape_list(x=query), memory_block_size=block_length
+        x=query, x_shape=list(query.shape), memory_block_size=block_length
     )
-    total_query_blocks = shape_list(x=query)[2]
+    total_query_blocks = query.shape[2]
 
     # Set up key and value blocks.
     # [batch, heads, blocks_k, block_length, depth_k]
@@ -378,13 +373,13 @@ def local_attention_1d(
         x=value, pad_length=filter_width + block_length - remaining_items
     )
     key = reshape_by_blocks(
-        x=key, x_shape=shape_list(x=key), memory_block_size=block_length
+        x=key, x_shape=list(key.shape), memory_block_size=block_length
     )
     value = reshape_by_blocks(
-        x=value, x_shape=shape_list(x=value), memory_block_size=block_length
+        x=value, x_shape=list(value.shape), memory_block_size=block_length
     )
 
-    total_key_value_blocks = shape_list(x=key)[2]
+    total_key_value_blocks = key.shape[2]
 
     slices = []
     # prepare the left-most and right-most partial blocks if needed
@@ -424,7 +419,7 @@ def local_attention_1d(
     attention_bias = torch.unsqueeze(
         input=embedding_to_padding(emb=key) * -1e9, dim=-2
     )
-    value_head_dim = shape_list(x=value)[-1]
+    value_head_dim = value.shape[-1]
 
     output = dot_product_attention(
         query=query,
@@ -496,7 +491,7 @@ def local_attention_2d(
     Returns:
       a Tensor of shape [batch, heads, h, w, depth_v]
     """
-    value_shape = shape_list(x=value)
+    value_shape = value.shape
 
     # Pad query, key, value to ensure multiple of corresponding lengths.
     query = pad_to_multiple_2d(x=query, block_shape=query_shape)
@@ -546,7 +541,7 @@ def local_attention_2d(
         dropout_rate=0.0,
     )
     # Put representations back into original shapes.
-    padded_query_shape = shape_list(x=query)
+    padded_query_shape = list(query.shape)
     output = scatter_blocks_2d(
         x=output, indices=query_indices, shape=padded_query_shape
     )
@@ -569,12 +564,12 @@ def pad_to_multiple_2d(x: Tensor, block_shape: tuple[int, int]) -> Tensor:
     old_shape = list(x.shape)
     paddings: tuple[int, ...]
     if len(old_shape) == 4:
-        height_padding = -shape_list(x=x)[1] % block_shape[0]
-        width_padding = -shape_list(x=x)[2] % block_shape[1]
+        height_padding = -x.shape[1] % block_shape[0]
+        width_padding = -x.shape[2] % block_shape[1]
         paddings = (0, 0, 0, width_padding, 0, height_padding, 0, 0)
     elif len(old_shape) == 5:
-        height_padding = -shape_list(x=x)[2] % block_shape[0]
-        width_padding = -shape_list(x=x)[3] % block_shape[1]
+        height_padding = -x.shape[2] % block_shape[0]
+        width_padding = -x.shape[3] % block_shape[1]
         paddings = (0, 0, 0, width_padding, 0, height_padding, 0, 0, 0, 0)
 
     padded_x = F.pad(input=x, pad=paddings)
@@ -583,14 +578,14 @@ def pad_to_multiple_2d(x: Tensor, block_shape: tuple[int, int]) -> Tensor:
 
 def reshape_range(tensor: Tensor, i: int, j: int, shape: list[int]) -> Tensor:
     """Reshapes a tensor between dimensions i and j."""
-    t_shape = shape_list(x=tensor)
+    t_shape = list(tensor.shape)
     target_shape = t_shape[:i] + shape + t_shape[j:]
     return torch.reshape(input=tensor, shape=target_shape)
 
 
 def gather_blocks_2d(x: Tensor, indices: Tensor) -> Tensor:
     """Gathers flattened blocks from x."""
-    x_shape = shape_list(x=x)
+    x_shape = x.shape
     x = reshape_range(tensor=x, i=2, j=4, shape=[math.prod(x_shape[2:4])])
     # [length, batch, heads, dim]
     x_t = torch.permute(input=x, dims=[2, 0, 1, 3])
@@ -601,7 +596,7 @@ def gather_blocks_2d(x: Tensor, indices: Tensor) -> Tensor:
 
 def scatter_blocks_2d(x: Tensor, indices: Tensor, shape: list[int]) -> Tensor:
     """scatters blocks from x into shape with indices."""
-    x_shape = shape_list(x=x)
+    x_shape = x.shape
     # [length, batch, heads, dim]
     x_t = torch.permute(
         input=torch.reshape(
@@ -609,7 +604,7 @@ def scatter_blocks_2d(x: Tensor, indices: Tensor, shape: list[int]) -> Tensor:
         ),
         dims=[2, 0, 1, 3],
     )
-    x_t_shape = shape_list(x=x_t)
+    x_t_shape = x_t.shape
     indices = torch.reshape(input=indices, shape=[-1])
     scattered_x = x_t.new_zeros(size=x_t_shape).index_add(
         dim=0, index=indices, source=x_t
@@ -622,7 +617,7 @@ def gather_indices_2d(
     x: Tensor, block_shape: tuple[int, int], block_stride: tuple[int, int]
 ) -> Tensor:
     """Getting gather indices."""
-    x_shape = shape_list(x=x)
+    x_shape = x.shape
     indices = torch.arange(end=x_shape[2] * x_shape[3], device=x.device)
     indices = torch.reshape(input=indices, shape=[x_shape[2], x_shape[3]])
     indices = indices.unfold(
@@ -745,7 +740,7 @@ def masked_local_attention_2d(
     Returns:
       a Tensor of shape [batch, heads, h, w, depth_v]
     """
-    value_shape = shape_list(x=value)
+    value_shape = value.shape
 
     # Pad query to ensure multiple of corresponding lengths.
     query = pad_to_multiple_2d(x=query, block_shape=query_shape)
@@ -794,7 +789,7 @@ def masked_local_attention_2d(
         input=center_attention_bias,
         shape=[1, 1, 1, query_elements, query_elements],
     )
-    value_center_shape = shape_list(x=value_center)
+    value_center_shape = value_center.shape
     center_attention_bias = torch.tile(
         input=center_attention_bias,
         dims=[
@@ -824,7 +819,7 @@ def masked_local_attention_2d(
         dropout_rate=0.0,
     )
     # Put representations back into original shapes.
-    padded_query_shape = shape_list(x=query)
+    padded_query_shape = list(query.shape)
     output = scatter_blocks_2d(
         x=output, indices=query_indices, shape=padded_query_shape
     )
