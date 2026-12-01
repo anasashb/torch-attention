@@ -646,7 +646,7 @@ def test_get_memory_region_matches_reference(
         x=torch.from_numpy(x),
         query_block_shape=(2, 3),
         memory_flange=memory_flange,
-        q_indices=torch.from_numpy(q_indices),
+        query_indices=torch.from_numpy(q_indices),
     )
 
     torch.testing.assert_close(
