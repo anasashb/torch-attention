@@ -25,7 +25,6 @@
 
 import math
 
-import numpy as np
 import torch
 from torch import Tensor
 from torch.nn import functional as F
@@ -37,11 +36,12 @@ def shape_list(x: Tensor) -> list[int]:
 
 
 def ones_matrix_band_part(
-    rows: int | np.integer | Tensor,
-    cols: int | np.integer | Tensor,
-    num_lower: int | np.integer | Tensor,
-    num_upper: int | np.integer | Tensor,
-    out_shape: list[int | np.integer | Tensor] | None = None,
+    rows: int,
+    cols: int,
+    num_lower: int,
+    num_upper: int,
+    out_shape: list[int] | None = None,
+    device: torch.device | None = None,
 ) -> Tensor:
     """Matrix band part of ones.
 
@@ -57,26 +57,13 @@ def ones_matrix_band_part(
     Returns:
       Tensor of size rows * cols reshaped into shape out_shape.
     """
-    if all([isinstance(el, int) for el in [rows, cols, num_lower, num_upper]]):
-        # Needed info is constant, so we construct in numpy
-        if num_lower < 0:
-            num_lower = rows - 1
-        if num_upper < 0:
-            num_upper = cols - 1
-        lower_mask = np.tri(cols, rows, num_lower).T
-        upper_mask = np.tri(rows, cols, num_upper)
-        band = np.ones((rows, cols)) * lower_mask * upper_mask
-        if out_shape:
-            band = band.reshape(out_shape)
-        band = torch.tensor(data=band, dtype=torch.float32)
-    else:
-        row_index = torch.arange(end=rows)[:, None]
-        col_index = torch.arange(end=cols)[None, :]
-        in_lower = (num_lower < 0) | (row_index - col_index <= num_lower)
-        in_upper = (num_upper < 0) | (col_index - row_index <= num_upper)
-        band = (in_lower & in_upper).to(dtype=torch.float32)
-        if out_shape:
-            band = torch.reshape(input=band, shape=out_shape)
+    row_index = torch.arange(end=rows, device=device)[:, None]
+    col_index = torch.arange(end=cols, device=device)[None, :]
+    in_lower = (num_lower < 0) | (row_index - col_index <= num_lower)
+    in_upper = (num_upper < 0) | (col_index - row_index <= num_upper)
+    band = (in_lower & in_upper).to(dtype=torch.float32)
+    if out_shape:
+        band = torch.reshape(input=band, shape=out_shape)
 
     return band
 
@@ -98,7 +85,10 @@ def embedding_to_padding(emb: Tensor) -> Tensor:
 
 
 def attention_bias_local(
-    length: int | np.integer | Tensor, max_backward: int, max_forward: int
+    length: int,
+    max_backward: int,
+    max_forward: int,
+    device: torch.device | None = None,
 ) -> Tensor:
     """Create an bias tensor to be added to attention logits.
 
@@ -123,11 +113,14 @@ def attention_bias_local(
         num_lower=max_backward,
         num_upper=max_forward,
         out_shape=[1, 1, length, length],
+        device=device,
     )
     return -1e9 * (1.0 - band)
 
 
-def attention_bias_lower_triangle(length: int | np.integer | Tensor) -> Tensor:
+def attention_bias_lower_triangle(
+    length: int, device: torch.device | None = None
+) -> Tensor:
     """Create an bias tensor to be added to attention logits.
 
     Allows a query to attend to all positions up to and including its own.
@@ -138,7 +131,9 @@ def attention_bias_lower_triangle(length: int | np.integer | Tensor) -> Tensor:
     Returns:
       a `Tensor` with shape [1, 1, length, length].
     """
-    return attention_bias_local(length=length, max_backward=-1, max_forward=0)
+    return attention_bias_local(
+        length=length, max_backward=-1, max_forward=0, device=device
+    )
 
 
 def dot_product_attention(
@@ -177,7 +172,7 @@ def masked_local_attention_1d(
     q: Tensor,
     k: Tensor,
     v: Tensor,
-    block_length: int | Tensor = 128,
+    block_length: int = 128,
     dropout_rate: float = 0.0,
 ) -> Tensor:
     """Attention to the source position and a neighborhood to the left of it.
@@ -198,8 +193,6 @@ def masked_local_attention_1d(
     """
     batch, heads, length, depth_k = shape_list(x=q)
     depth_v = shape_list(x=v)[-1]
-    if isinstance(block_length, torch.Tensor):
-        block_length = int(block_length)
     # If (length < 2 * block_length), then we use only one block.
     block_length = length if length < block_length * 2 else block_length
 
@@ -223,8 +216,8 @@ def masked_local_attention_1d(
         q=first_q,
         k=first_k,
         v=first_v,
-        bias=attention_bias_lower_triangle(length=block_length).to(
-            device=q.device
+        bias=attention_bias_lower_triangle(
+            length=block_length, device=q.device
         ),
         dropout_rate=dropout_rate,
     )
@@ -270,7 +263,8 @@ def masked_local_attention_1d(
         num_lower=-1,
         num_upper=block_length,
         out_shape=[1, 1, 1, block_length, local_length],
-    ).to(device=q.device)
+        device=q.device,
+    )
     bias = (1.0 - good_part) * -1e9
     # TODO(noam): figure out how to show a summary for the remaining blocks.
     # The naive way currently causes errors due to empty tensors.
@@ -784,8 +778,8 @@ def masked_local_attention_2d(
         )
 
     center_attention_bias = attention_bias_lower_triangle(
-        length=np.prod(a=query_elements)
-    ).to(device=q.device)
+        length=query_elements, device=q.device
+    )
     center_attention_bias = torch.reshape(
         input=center_attention_bias,
         shape=[1, 1, 1, query_elements, query_elements],
