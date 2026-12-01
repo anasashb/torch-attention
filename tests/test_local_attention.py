@@ -23,7 +23,7 @@ def test_masked_local_attention_1d_ignores_later_positions(
     shape = (2, 3, length, 4)
     q, k, v = (torch.randn(size=shape, generator=generator) for _ in range(3))
     output = local_attention.masked_local_attention_1d(
-        q=q, k=k, v=v, block_length=block_length
+        query=q, key=k, value=v, block_length=block_length
     )
 
     for position in range(length):
@@ -35,7 +35,10 @@ def test_masked_local_attention_1d_ignores_later_positions(
                 size=(2, 3, 4), generator=generator
             )
         changed_output = local_attention.masked_local_attention_1d(
-            q=changed_q, k=changed_k, v=changed_v, block_length=block_length
+            query=changed_q,
+            key=changed_k,
+            value=changed_v,
+            block_length=block_length,
         )
 
         torch.testing.assert_close(
@@ -80,9 +83,9 @@ def test_masked_local_attention_2d_ignores_later_positions(
     shape = (2, 3, height, width, 4)
     q, k, v = (torch.randn(size=shape, generator=generator) for _ in range(3))
     output = local_attention.masked_local_attention_2d(
-        q=q,
-        k=k,
-        v=v,
+        query=q,
+        key=k,
+        value=v,
         query_shape=(query_height, query_width),
         memory_flange=memory_flange,
     )
@@ -104,9 +107,9 @@ def test_masked_local_attention_2d_ignores_later_positions(
                     size=(2, 3, 4), generator=generator
                 )
             changed_output = local_attention.masked_local_attention_2d(
-                q=changed_q,
-                k=changed_k,
-                v=changed_v,
+                query=changed_q,
+                key=changed_k,
+                value=changed_v,
                 query_shape=(query_height, query_width),
                 memory_flange=memory_flange,
             )
@@ -133,7 +136,7 @@ def test_masked_local_attention_1d_matches_pinned_tensor2tensor_behavior(
     )
 
     output = local_attention.masked_local_attention_1d(
-        q=query, k=key, v=value, block_length=2
+        query=query, key=key, value=value, block_length=2
     )
 
     expected_output = torch.tensor(
@@ -163,7 +166,7 @@ def test_local_attention_1d_matches_pinned_tensor2tensor_behavior(
     )
 
     output = local_attention.local_attention_1d(
-        q=query, k=key, v=value, block_length=2, filter_width=1
+        query=query, key=key, value=value, block_length=2, filter_width=1
     )
 
     expected_output = torch.tensor(
@@ -196,7 +199,11 @@ def test_masked_local_attention_2d_matches_pinned_tensor2tensor_behavior(
     )
 
     output = local_attention.masked_local_attention_2d(
-        q=query, k=key, v=value, query_shape=(2, 2), memory_flange=(1, 1)
+        query=query,
+        key=key,
+        value=value,
+        query_shape=(2, 2),
+        memory_flange=(1, 1),
     )
 
     expected_output = torch.tensor(
@@ -246,7 +253,11 @@ def test_local_attention_2d_matches_pinned_tensor2tensor_behavior(
     )
 
     output = local_attention.local_attention_2d(
-        q=query, k=key, v=value, query_shape=(2, 2), memory_flange=(1, 1)
+        query=query,
+        key=key,
+        value=value,
+        query_shape=(2, 2),
+        memory_flange=(1, 1),
     )
 
     expected_output = torch.tensor(
@@ -301,9 +312,9 @@ def test_local_attention_2d_sees_query_block_and_flange(
     v = torch.reshape(input=torch.eye(n=positions), shape=shape)
 
     output = local_attention.local_attention_2d(
-        q=q,
-        k=k,
-        v=v,
+        query=q,
+        key=k,
+        value=v,
         query_shape=(query_height, query_width),
         memory_flange=memory_flange,
     )
@@ -349,7 +360,11 @@ def test_local_attention_1d_sees_block_and_filter_width(
     v = torch.reshape(input=torch.eye(n=length), shape=(1, 1, length, length))
 
     output = local_attention.local_attention_1d(
-        q=q, k=k, v=v, block_length=block_length, filter_width=filter_width
+        query=q,
+        key=k,
+        value=v,
+        block_length=block_length,
+        filter_width=filter_width,
     )
 
     positions = torch.arange(end=length)
@@ -382,7 +397,7 @@ def test_masked_local_attention_2d_ignores_padding(
     v = torch.reshape(input=torch.eye(n=positions), shape=shape)
 
     output = local_attention.masked_local_attention_2d(
-        q=q, k=k, v=v, query_shape=(2, 3), memory_flange=memory_flange
+        query=q, key=k, value=v, query_shape=(2, 3), memory_flange=memory_flange
     )
 
     torch.testing.assert_close(

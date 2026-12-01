@@ -217,9 +217,9 @@ def test_dot_product_attention_matches_reference(
         make_image_summary=False,
     )
     actual = local_attention.dot_product_attention(
-        q=torch.from_numpy(q),
-        k=torch.from_numpy(k),
-        v=torch.from_numpy(v),
+        query=torch.from_numpy(q),
+        key=torch.from_numpy(k),
+        value=torch.from_numpy(v),
         bias=torch.from_numpy(bias),
         dropout_rate=0.0,
     )
@@ -338,9 +338,9 @@ def test_masked_local_attention_1d_matches_reference(
         dropout_rate=0.0,
     )
     actual = local_attention.masked_local_attention_1d(
-        q=torch.from_numpy(q),
-        k=torch.from_numpy(k),
-        v=torch.from_numpy(v),
+        query=torch.from_numpy(q),
+        key=torch.from_numpy(k),
+        value=torch.from_numpy(v),
         block_length=block_length,
         dropout_rate=0.0,
     )
@@ -383,9 +383,9 @@ def test_local_attention_1d_matches_reference(
         filter_width=filter_width,
     )
     actual = local_attention.local_attention_1d(
-        q=torch.from_numpy(q),
-        k=torch.from_numpy(k),
-        v=torch.from_numpy(v),
+        query=torch.from_numpy(q),
+        key=torch.from_numpy(k),
+        value=torch.from_numpy(v),
         block_length=block_length,
         filter_width=filter_width,
     )
@@ -697,9 +697,9 @@ def test_local_attention_2d_matches_reference(
         memory_flange=memory_flange,
     )
     actual = local_attention.local_attention_2d(
-        q=torch.from_numpy(q),
-        k=torch.from_numpy(k),
-        v=torch.from_numpy(v),
+        query=torch.from_numpy(q),
+        key=torch.from_numpy(k),
+        value=torch.from_numpy(v),
         query_shape=query_shape,
         memory_flange=memory_flange,
     )
@@ -748,9 +748,9 @@ def test_masked_local_attention_2d_matches_reference(
         memory_flange=memory_flange,
     )
     actual = local_attention.masked_local_attention_2d(
-        q=torch.from_numpy(q),
-        k=torch.from_numpy(k),
-        v=torch.from_numpy(v),
+        query=torch.from_numpy(q),
+        key=torch.from_numpy(k),
+        value=torch.from_numpy(v),
         query_shape=(2, 3),
         memory_flange=memory_flange,
     )
@@ -815,9 +815,9 @@ def test_local_attention_on_cuda_matches_reference(
         **options,
     )
     actual = getattr(local_attention, function_name)(
-        q=torch.from_numpy(q).to(device="cuda"),
-        k=torch.from_numpy(k).to(device="cuda"),
-        v=torch.from_numpy(v).to(device="cuda"),
+        query=torch.from_numpy(q).to(device="cuda"),
+        key=torch.from_numpy(k).to(device="cuda"),
+        value=torch.from_numpy(v).to(device="cuda"),
         **options,
     )
 
@@ -885,7 +885,10 @@ def test_local_attention_gradients_match_reference(
         torch.from_numpy(array).requires_grad_() for array in (q, k, v)
     ]
     torch_output = getattr(local_attention, function_name)(
-        q=torch_inputs[0], k=torch_inputs[1], v=torch_inputs[2], **options
+        query=torch_inputs[0],
+        key=torch_inputs[1],
+        value=torch_inputs[2],
+        **options,
     )
     torch_loss = torch.sum(input=torch_output * torch.from_numpy(loss_weights))
     torch_gradients = torch.autograd.grad(
