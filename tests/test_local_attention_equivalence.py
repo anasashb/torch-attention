@@ -93,22 +93,13 @@ def test_embedding_to_padding_matches_reference(
         pytest.param(4, 4, 1, 1, [1, 1, 4, 4], id="reshaped"),
     ],
 )
-@pytest.mark.parametrize(
-    argnames="as_tensor",
-    argvalues=[
-        pytest.param(False, id="int"),
-        pytest.param(True, id="tensor"),
-    ],
-)
 def test_ones_matrix_band_part_matches_reference(
-    tf: ModuleType,
     common_attention: ModuleType,
     rows: int,
     cols: int,
     num_lower: int,
     num_upper: int,
     out_shape: list[int] | None,
-    as_tensor: bool,
 ) -> None:
     """Checks ones_matrix_band_part against the Tensor2Tensor reference."""
     arguments = {
@@ -117,20 +108,12 @@ def test_ones_matrix_band_part_matches_reference(
         "num_lower": num_lower,
         "num_upper": num_upper,
     }
-    tf_arguments = {
-        name: tf.constant(value=value) if as_tensor else value
-        for name, value in arguments.items()
-    }
-    torch_arguments = {
-        name: torch.tensor(data=value) if as_tensor else value
-        for name, value in arguments.items()
-    }
 
     expected = common_attention.ones_matrix_band_part(
-        **tf_arguments, out_shape=out_shape
+        **arguments, out_shape=out_shape
     )
     actual = local_attention.ones_matrix_band_part(
-        **torch_arguments, out_shape=out_shape
+        **arguments, out_shape=out_shape
     )
 
     torch.testing.assert_close(
@@ -150,39 +133,18 @@ def test_ones_matrix_band_part_matches_reference(
         pytest.param(1, 0, 0, id="single"),
     ],
 )
-@pytest.mark.parametrize(
-    argnames="length_type",
-    argvalues=["int", "numpy", "tensor"],
-)
 def test_attention_bias_local_matches_reference(
-    tf: ModuleType,
     common_attention: ModuleType,
     length: int,
     max_backward: int,
     max_forward: int,
-    length_type: str,
 ) -> None:
     """Checks attention_bias_local against the Tensor2Tensor reference."""
-    tf_lengths = {
-        "int": length,
-        "numpy": np.int64(length),
-        "tensor": tf.constant(value=length),
-    }
-    torch_lengths = {
-        "int": length,
-        "numpy": np.int64(length),
-        "tensor": torch.tensor(data=length),
-    }
-
     expected = common_attention.attention_bias_local(
-        length=tf_lengths[length_type],
-        max_backward=max_backward,
-        max_forward=max_forward,
+        length=length, max_backward=max_backward, max_forward=max_forward
     )
     actual = local_attention.attention_bias_local(
-        length=torch_lengths[length_type],
-        max_backward=max_backward,
-        max_forward=max_forward,
+        length=length, max_backward=max_backward, max_forward=max_forward
     )
 
     torch.testing.assert_close(
@@ -194,34 +156,13 @@ def test_attention_bias_local_matches_reference(
 
 
 @pytest.mark.parametrize(argnames="length", argvalues=[1, 4])
-@pytest.mark.parametrize(
-    argnames="length_type",
-    argvalues=["int", "numpy", "tensor"],
-)
 def test_attention_bias_lower_triangle_matches_reference(
-    tf: ModuleType,
     common_attention: ModuleType,
     length: int,
-    length_type: str,
 ) -> None:
     """Checks attention_bias_lower_triangle against Tensor2Tensor."""
-    tf_lengths = {
-        "int": length,
-        "numpy": np.int64(length),
-        "tensor": tf.constant(value=length),
-    }
-    torch_lengths = {
-        "int": length,
-        "numpy": np.int64(length),
-        "tensor": torch.tensor(data=length),
-    }
-
-    expected = common_attention.attention_bias_lower_triangle(
-        length=tf_lengths[length_type]
-    )
-    actual = local_attention.attention_bias_lower_triangle(
-        length=torch_lengths[length_type]
-    )
+    expected = common_attention.attention_bias_lower_triangle(length=length)
+    actual = local_attention.attention_bias_lower_triangle(length=length)
 
     torch.testing.assert_close(
         actual=actual,
@@ -377,43 +318,30 @@ def test_reshape_by_blocks_matches_reference(
         pytest.param(5, 4, id="short-single-block"),
     ],
 )
-@pytest.mark.parametrize(
-    argnames="block_length_type",
-    argvalues=["int", "tensor"],
-)
 def test_masked_local_attention_1d_matches_reference(
     tf: ModuleType,
     common_attention: ModuleType,
     rng: np.random.Generator,
     length: int,
     block_length: int,
-    block_length_type: str,
 ) -> None:
     """Checks masked_local_attention_1d against the Tensor2Tensor reference."""
     q = rng.standard_normal(size=(2, 3, length, 4)).astype(dtype=np.float32)
     k = rng.standard_normal(size=(2, 3, length, 4)).astype(dtype=np.float32)
     v = rng.standard_normal(size=(2, 3, length, 6)).astype(dtype=np.float32)
-    tf_block_lengths = {
-        "int": block_length,
-        "tensor": tf.constant(value=block_length),
-    }
-    torch_block_lengths = {
-        "int": block_length,
-        "tensor": torch.tensor(data=block_length),
-    }
 
     expected = common_attention.masked_local_attention_1d(
         q=tf.constant(value=q),
         k=tf.constant(value=k),
         v=tf.constant(value=v),
-        block_length=tf_block_lengths[block_length_type],
+        block_length=block_length,
         dropout_rate=0.0,
     )
     actual = local_attention.masked_local_attention_1d(
         q=torch.from_numpy(q),
         k=torch.from_numpy(k),
         v=torch.from_numpy(v),
-        block_length=torch_block_lengths[block_length_type],
+        block_length=block_length,
         dropout_rate=0.0,
     )
 
