@@ -842,6 +842,13 @@ class LocalAttention1d(AttentionBase):
         strict_mode: bool = True,
         custom_scale_factor: float | None = None,
     ) -> None:
+        if is_causal and filter_width is not None:
+            raise ValueError(
+                "Causal LocalAttention1d does not support filter_width; "
+                f"got filter_width={filter_width}. Set filter_width=None or "
+                "is_causal=False."
+            )
+
         super().__init__(
             is_causal=is_causal,
             strict_mode=strict_mode,
