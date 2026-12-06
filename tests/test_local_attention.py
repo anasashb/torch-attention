@@ -483,3 +483,41 @@ def test_local_attention_1d_class_matches_function_on_scaled_query(
             filter_width=expected_filter_width,
         )
     torch.testing.assert_close(actual=output, expected=expected)
+
+
+@pytest.mark.parametrize(argnames="is_causal", argvalues=[False, True])
+def test_local_attention_2d_class_matches_function_on_scaled_query(
+    make_qkv: MakeQKV,
+    is_causal: bool,
+) -> None:
+    """Checks LocalAttention2d against its function on a scaled query."""
+    height, width = 3, 5
+    query, key, value = make_qkv(
+        num_queries=height * width, num_keys=height * width
+    )
+    attention = local_attention.LocalAttention2d(
+        grid_shape=(height, width),
+        query_shape=(2, 3),
+        memory_flange=(1, 1),
+        is_causal=is_causal,
+    )
+
+    output = attention(query=query, key=key, value=value)
+
+    scaled_query = query / math.sqrt(query.shape[-1])
+    grid = (*query.shape[:2], height, width, query.shape[-1])
+    function = (
+        local_attention._masked_local_attention_2d
+        if is_causal
+        else local_attention._local_attention_2d
+    )
+    expected = function(
+        query=torch.reshape(input=scaled_query, shape=grid),
+        key=torch.reshape(input=key, shape=grid),
+        value=torch.reshape(input=value, shape=grid),
+        query_shape=(2, 3),
+        memory_flange=(1, 1),
+    )
+    torch.testing.assert_close(
+        actual=output, expected=torch.reshape(input=expected, shape=query.shape)
+    )
