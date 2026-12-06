@@ -442,3 +442,44 @@ def test_gather_indices_2d_stays_exact_under_tf32(
     torch.testing.assert_close(
         actual=indices, expected=expected, rtol=0.0, atol=0.0
     )
+
+
+@pytest.mark.parametrize(
+    argnames=("is_causal", "filter_width", "expected_filter_width"),
+    argvalues=[
+        pytest.param(True, None, None, id="causal"),
+        pytest.param(False, None, 4, id="default-filter-width"),
+        pytest.param(False, 2, 2, id="filter-width"),
+    ],
+)
+def test_local_attention_1d_class_matches_function_on_scaled_query(
+    make_qkv: MakeQKV,
+    is_causal: bool,
+    filter_width: int | None,
+    expected_filter_width: int | None,
+) -> None:
+    """Checks LocalAttention1d against its function on a scaled query."""
+    block_length = 4
+    query, key, value = make_qkv(num_queries=10, num_keys=10)
+    attention = local_attention.LocalAttention1d(
+        block_length=block_length,
+        filter_width=filter_width,
+        is_causal=is_causal,
+    )
+
+    output = attention(query=query, key=key, value=value)
+
+    scaled_query = query / math.sqrt(query.shape[-1])
+    if is_causal:
+        expected = local_attention._masked_local_attention_1d(
+            query=scaled_query, key=key, value=value, block_length=block_length
+        )
+    else:
+        expected = local_attention._local_attention_1d(
+            query=scaled_query,
+            key=key,
+            value=value,
+            block_length=block_length,
+            filter_width=expected_filter_width,
+        )
+    torch.testing.assert_close(actual=output, expected=expected)
