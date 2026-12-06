@@ -521,3 +521,38 @@ def test_local_attention_2d_class_matches_function_on_scaled_query(
     torch.testing.assert_close(
         actual=output, expected=torch.reshape(input=expected, shape=query.shape)
     )
+
+
+@pytest.mark.parametrize(
+    argnames="attention",
+    argvalues=[
+        pytest.param(local_attention.LocalAttention1d(), id="1d"),
+        pytest.param(
+            local_attention.LocalAttention1d(strict_mode=False),
+            id="1d-non-strict",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d(grid_shape=(2, 2)), id="2d"
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d(
+                grid_shape=(2, 2), strict_mode=False
+            ),
+            id="2d-non-strict",
+        ),
+    ],
+)
+def test_local_attention_rejects_custom_attention_masks(
+    attention: torch.nn.Module,
+) -> None:
+    """Checks that local attention rejects unsupported attention masks."""
+    query = key = value = torch.zeros(size=(1, 1, 4, 2))
+    attn_mask = torch.zeros(size=(4, 4), dtype=torch.bool)
+
+    with pytest.raises(ValueError) as error:
+        attention(query=query, key=key, value=value, attn_mask=attn_mask)
+
+    assert str(error.value) == (
+        "Local attention does not support custom attention masks; "
+        "got shape (4, 4). Pass attn_mask=None."
+    )
