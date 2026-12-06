@@ -852,6 +852,27 @@ class LocalAttention1d(AttentionBase):
             block_length if filter_width is None else filter_width
         )
 
+    def forward(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None = None,
+    ) -> Tensor:
+        """Rejects attention masks, then runs the shared forward pass."""
+        if attn_mask is not None:
+            raise ValueError(
+                "Local attention does not support custom attention masks; "
+                f"got shape {tuple(attn_mask.shape)}. Pass attn_mask=None."
+            )
+
+        return super().forward(
+            query=query,
+            key=key,
+            value=value,
+            attn_mask=None,
+        )
+
     def _attend(
         self,
         query: Tensor,
@@ -896,6 +917,27 @@ class LocalAttention2d(AttentionBase):
         self.grid_shape = grid_shape
         self.query_shape = query_shape
         self.memory_flange = memory_flange
+
+    def forward(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None = None,
+    ) -> Tensor:
+        """Rejects attention masks, then runs the shared forward pass."""
+        if attn_mask is not None:
+            raise ValueError(
+                "Local attention does not support custom attention masks; "
+                f"got shape {tuple(attn_mask.shape)}. Pass attn_mask=None."
+            )
+
+        return super().forward(
+            query=query,
+            key=key,
+            value=value,
+            attn_mask=None,
+        )
 
     def _attend(
         self,
