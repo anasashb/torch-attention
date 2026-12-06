@@ -874,3 +874,47 @@ class LocalAttention1d(AttentionBase):
             block_length=self.block_length,
             filter_width=self.filter_width,
         )
+
+
+class LocalAttention2d(AttentionBase):
+    """Image Transformer local attention over 2D blocks."""
+
+    def __init__(
+        self,
+        grid_shape: tuple[int, int],
+        query_shape: tuple[int, int] = (8, 16),
+        memory_flange: tuple[int, int] = (8, 16),
+        is_causal: bool = False,
+        strict_mode: bool = True,
+        custom_scale_factor: float | None = None,
+    ) -> None:
+        super().__init__(
+            is_causal=is_causal,
+            strict_mode=strict_mode,
+            custom_scale_factor=custom_scale_factor,
+        )
+        self.grid_shape = grid_shape
+        self.query_shape = query_shape
+        self.memory_flange = memory_flange
+
+    def _attend(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None,
+    ) -> Tensor:
+        query = query * self._get_scale_factor(key=key)
+        function = (
+            _masked_local_attention_2d
+            if self.is_causal
+            else _local_attention_2d
+        )
+        output = function(
+            query=torch.unflatten(input=query, dim=2, sizes=self.grid_shape),
+            key=torch.unflatten(input=key, dim=2, sizes=self.grid_shape),
+            value=torch.unflatten(input=value, dim=2, sizes=self.grid_shape),
+            query_shape=self.query_shape,
+            memory_flange=self.memory_flange,
+        )
+        return torch.flatten(input=output, start_dim=2, end_dim=3)
