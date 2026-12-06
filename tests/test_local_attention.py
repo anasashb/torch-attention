@@ -556,3 +556,14 @@ def test_local_attention_rejects_custom_attention_masks(
         "Local attention does not support custom attention masks; "
         "got shape (4, 4). Pass attn_mask=None."
     )
+
+
+def test_causal_local_attention_1d_rejects_filter_width() -> None:
+    """Checks that causal LocalAttention1d rejects a filter width."""
+    with pytest.raises(ValueError) as error:
+        local_attention.LocalAttention1d(filter_width=2, is_causal=True)
+
+    assert str(error.value) == (
+        "Causal LocalAttention1d does not support filter_width; "
+        "got filter_width=2. Set filter_width=None or is_causal=False."
+    )
