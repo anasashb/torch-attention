@@ -29,6 +29,8 @@ import torch
 from torch import Tensor
 from torch.nn import functional as F
 
+from adlers.shared._attention_base import AttentionBase
+
 
 def _ones_matrix_band_part(
     rows: int,
@@ -827,3 +829,48 @@ def _masked_local_attention_2d(
     # Remove the padding if introduced.
     output = output[:, :, : value_shape[2], : value_shape[3]]
     return output
+
+
+class LocalAttention1d(AttentionBase):
+    """Image Transformer local attention over 1D blocks."""
+
+    def __init__(
+        self,
+        block_length: int = 128,
+        filter_width: int | None = None,
+        is_causal: bool = False,
+        strict_mode: bool = True,
+        custom_scale_factor: float | None = None,
+    ) -> None:
+        super().__init__(
+            is_causal=is_causal,
+            strict_mode=strict_mode,
+            custom_scale_factor=custom_scale_factor,
+        )
+        self.block_length = block_length
+        self.filter_width = (
+            block_length if filter_width is None else filter_width
+        )
+
+    def _attend(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None,
+    ) -> Tensor:
+        query = query * self._get_scale_factor(key=key)
+        if self.is_causal:
+            return _masked_local_attention_1d(
+                query=query,
+                key=key,
+                value=value,
+                block_length=self.block_length,
+            )
+        return _local_attention_1d(
+            query=query,
+            key=key,
+            value=value,
+            block_length=self.block_length,
+            filter_width=self.filter_width,
+        )
