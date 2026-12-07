@@ -3,11 +3,17 @@ from importlib.metadata import PackageNotFoundError, version
 from adlers.nlp import LinearAttention
 from adlers.shared import ScaledDotProductAttention
 from adlers.time_series import ProbSparseAttention
-from adlers.vision import CrossCovarianceAttention
+from adlers.vision import (
+    CrossCovarianceAttention,
+    LocalAttention1d,
+    LocalAttention2d,
+)
 
 __all__ = [
     "CrossCovarianceAttention",
     "LinearAttention",
+    "LocalAttention1d",
+    "LocalAttention2d",
     "ProbSparseAttention",
     "ScaledDotProductAttention",
     "__version__",
