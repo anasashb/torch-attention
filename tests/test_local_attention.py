@@ -660,3 +660,25 @@ def test_local_attention_rejects_invalid_sizes(
         attention_class(**options)
 
     assert str(error.value) == message
+
+
+@pytest.mark.parametrize(argnames="is_causal", argvalues=[False, True])
+def test_local_attention_2d_supports_different_value_head_dimension(
+    make_qkv: MakeQKV,
+    is_causal: bool,
+) -> None:
+    """Checks LocalAttention2d with a value head dimension unlike the key's."""
+    query, key, value = make_qkv(num_queries=15, num_keys=15)
+    attention = local_attention.LocalAttention2d(
+        grid_shape=(3, 5),
+        query_shape=(2, 3),
+        memory_flange=(1, 1),
+        is_causal=is_causal,
+    )
+
+    output = attention(query=query, key=key, value=value[..., :4])
+
+    # Each output channel only mixes the same value channel, so the
+    # equal-width path cut down to the first channels is the expected result.
+    expected = attention(query=query, key=key, value=value)[..., :4]
+    torch.testing.assert_close(actual=output, expected=expected)
