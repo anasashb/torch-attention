@@ -229,6 +229,8 @@ def _masked_local_attention_1d(
     )
 
     # Compute attention for all subsequent query blocks.
+    # Partition the length into non-overlapping query blocks Q of length
+    # l_q = block_length (Section 3.3).
     query = torch.reshape(
         input=query, shape=[batch, heads, num_blocks, block_length, head_dim]
     )
@@ -240,6 +242,9 @@ def _masked_local_attention_1d(
         shape=[batch, heads, num_blocks, block_length, value_head_dim],
     )
 
+    # Build the memory block M from the same positions as Q and an additional
+    # l_m positions generated before (Section 3.3). Here those are the
+    # previous block, so l_m = block_length.
     local_key = _make_local_block(
         x=key,
         depth=head_dim,
@@ -264,6 +269,8 @@ def _masked_local_attention_1d(
     local_length = local_key.shape[3]
 
     # make sure source_pos <= target_pos
+    # Mask attention weights so that positions that have not yet been
+    # generated are ignored (Section 3.3).
     good_part = _ones_matrix_band_part(
         rows=block_length,
         cols=local_length,
