@@ -27,7 +27,12 @@
 #
 # Equation references below refer to this paper.
 
-"""Utilities for attention."""
+"""Local attention ported to PyTorch from Tensor2Tensor's Image Transformer.
+
+LocalAttention1d and LocalAttention2d split the input into query blocks and
+let each block attend only to a nearby memory block, so the cost grows with
+the length times the memory block size rather than with the length squared.
+"""
 
 import math
 
