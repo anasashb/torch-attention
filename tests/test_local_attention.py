@@ -584,3 +584,29 @@ def test_local_attention_2d_rejects_length_that_does_not_fit_grid(
         "length 14. Set grid_shape so that height * width equals the query "
         "length."
     )
+
+
+@pytest.mark.parametrize(
+    argnames="attention",
+    argvalues=[
+        pytest.param(local_attention.LocalAttention1d(block_length=4), id="1d"),
+        pytest.param(
+            local_attention.LocalAttention2d(grid_shape=(3, 5)), id="2d"
+        ),
+    ],
+)
+def test_local_attention_rejects_mismatched_query_and_key_lengths(
+    make_qkv: MakeQKV,
+    attention: torch.nn.Module,
+) -> None:
+    """Checks that local attention requires matching query and key lengths."""
+    query, key, value = make_qkv(num_queries=15, num_keys=10)
+
+    with pytest.raises(ValueError) as error:
+        attention(query=query, key=key, value=value)
+
+    assert str(error.value) == (
+        "Local attention requires matching query and key sequence lengths; "
+        "got query length 15 and key length 10. Use the same sequence length "
+        "for both tensors."
+    )
