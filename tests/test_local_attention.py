@@ -3,7 +3,7 @@ import math
 import pytest
 import torch
 
-from adlers.vision import local_attention
+from adlers.vision import LocalAttention1d, LocalAttention2d, local_attention
 from tests._typing import MakeQKV
 
 
@@ -461,7 +461,7 @@ def test_local_attention_1d_class_matches_function_on_scaled_query(
     """Checks LocalAttention1d against its function on a scaled query."""
     block_length = 4
     query, key, value = make_qkv(num_queries=10, num_keys=10)
-    attention = local_attention.LocalAttention1d(
+    attention = LocalAttention1d(
         block_length=block_length,
         filter_width=filter_width,
         is_causal=is_causal,
@@ -495,7 +495,7 @@ def test_local_attention_2d_class_matches_function_on_scaled_query(
     query, key, value = make_qkv(
         num_queries=height * width, num_keys=height * width
     )
-    attention = local_attention.LocalAttention2d(
+    attention = LocalAttention2d(
         grid_shape=(height, width),
         query_shape=(2, 3),
         memory_flange=(1, 1),
@@ -526,18 +526,14 @@ def test_local_attention_2d_class_matches_function_on_scaled_query(
 @pytest.mark.parametrize(
     argnames="attention",
     argvalues=[
-        pytest.param(local_attention.LocalAttention1d(), id="1d"),
+        pytest.param(LocalAttention1d(), id="1d"),
         pytest.param(
-            local_attention.LocalAttention1d(strict_mode=False),
+            LocalAttention1d(strict_mode=False),
             id="1d-non-strict",
         ),
+        pytest.param(LocalAttention2d(grid_shape=(2, 2)), id="2d"),
         pytest.param(
-            local_attention.LocalAttention2d(grid_shape=(2, 2)), id="2d"
-        ),
-        pytest.param(
-            local_attention.LocalAttention2d(
-                grid_shape=(2, 2), strict_mode=False
-            ),
+            LocalAttention2d(grid_shape=(2, 2), strict_mode=False),
             id="2d-non-strict",
         ),
     ],
@@ -561,7 +557,7 @@ def test_local_attention_rejects_custom_attention_masks(
 def test_causal_local_attention_1d_rejects_filter_width() -> None:
     """Checks that causal LocalAttention1d rejects a filter width."""
     with pytest.raises(ValueError) as error:
-        local_attention.LocalAttention1d(filter_width=2, is_causal=True)
+        LocalAttention1d(filter_width=2, is_causal=True)
 
     assert str(error.value) == (
         "Causal LocalAttention1d does not support filter_width; "
@@ -574,7 +570,7 @@ def test_local_attention_2d_rejects_length_that_does_not_fit_grid(
 ) -> None:
     """Checks that LocalAttention2d requires its grid to match the length."""
     query, key, value = make_qkv(num_queries=14, num_keys=14)
-    attention = local_attention.LocalAttention2d(grid_shape=(3, 5))
+    attention = LocalAttention2d(grid_shape=(3, 5))
 
     with pytest.raises(ValueError) as error:
         attention(query=query, key=key, value=value)
@@ -589,10 +585,8 @@ def test_local_attention_2d_rejects_length_that_does_not_fit_grid(
 @pytest.mark.parametrize(
     argnames="attention",
     argvalues=[
-        pytest.param(local_attention.LocalAttention1d(block_length=4), id="1d"),
-        pytest.param(
-            local_attention.LocalAttention2d(grid_shape=(3, 5)), id="2d"
-        ),
+        pytest.param(LocalAttention1d(block_length=4), id="1d"),
+        pytest.param(LocalAttention2d(grid_shape=(3, 5)), id="2d"),
     ],
 )
 def test_local_attention_rejects_mismatched_query_and_key_lengths(
@@ -616,33 +610,33 @@ def test_local_attention_rejects_mismatched_query_and_key_lengths(
     argnames=("attention_class", "options", "message"),
     argvalues=[
         pytest.param(
-            local_attention.LocalAttention1d,
+            LocalAttention1d,
             {"block_length": 0},
             "LocalAttention1d block_length must be greater than 0; got 0.",
             id="block-length",
         ),
         pytest.param(
-            local_attention.LocalAttention1d,
+            LocalAttention1d,
             {"filter_width": -1},
             "LocalAttention1d filter_width must be 0 or greater; got -1.",
             id="filter-width",
         ),
         pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {"grid_shape": (0, 5)},
             "LocalAttention2d grid_shape must contain values greater than 0; "
             "got (0, 5).",
             id="grid-shape",
         ),
         pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {"grid_shape": (3, 5), "query_shape": (2, 0)},
             "LocalAttention2d query_shape must contain values greater than 0; "
             "got (2, 0).",
             id="query-shape",
         ),
         pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {"grid_shape": (3, 5), "memory_flange": (-1, 1)},
             "LocalAttention2d memory_flange must contain values of 0 or "
             "greater; got (-1, 1).",
@@ -669,7 +663,7 @@ def test_local_attention_2d_supports_different_value_head_dimension(
 ) -> None:
     """Checks LocalAttention2d with a value head dimension unlike the key's."""
     query, key, value = make_qkv(num_queries=15, num_keys=15)
-    attention = local_attention.LocalAttention2d(
+    attention = LocalAttention2d(
         grid_shape=(3, 5),
         query_shape=(2, 3),
         memory_flange=(1, 1),
@@ -688,16 +682,14 @@ def test_local_attention_2d_supports_different_value_head_dimension(
 @pytest.mark.parametrize(
     argnames=("attention_class", "options"),
     argvalues=[
+        pytest.param(LocalAttention1d, {"block_length": 4}, id="1d"),
         pytest.param(
-            local_attention.LocalAttention1d, {"block_length": 4}, id="1d"
-        ),
-        pytest.param(
-            local_attention.LocalAttention1d,
+            LocalAttention1d,
             {"block_length": 4, "is_causal": True},
             id="causal-1d",
         ),
         pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {
                 "grid_shape": (3, 5),
                 "query_shape": (2, 3),
@@ -706,7 +698,7 @@ def test_local_attention_2d_supports_different_value_head_dimension(
             id="2d",
         ),
         pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {
                 "grid_shape": (3, 5),
                 "query_shape": (2, 3),
@@ -742,11 +734,9 @@ def test_local_attention_applies_dropout_only_during_training(
 @pytest.mark.parametrize(
     argnames=("attention_class", "options"),
     argvalues=[
+        pytest.param(LocalAttention1d, {"block_length": 4}, id="1d"),
         pytest.param(
-            local_attention.LocalAttention1d, {"block_length": 4}, id="1d"
-        ),
-        pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {
                 "grid_shape": (3, 5),
                 "query_shape": (2, 3),
@@ -794,16 +784,14 @@ def test_local_attention_uses_custom_scale_factor(
 @pytest.mark.parametrize(
     argnames=("attention_class", "options"),
     argvalues=[
+        pytest.param(LocalAttention1d, {"block_length": 4}, id="1d"),
         pytest.param(
-            local_attention.LocalAttention1d, {"block_length": 4}, id="1d"
-        ),
-        pytest.param(
-            local_attention.LocalAttention1d,
+            LocalAttention1d,
             {"block_length": 4, "is_causal": True},
             id="causal-1d",
         ),
         pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {
                 "grid_shape": (3, 5),
                 "query_shape": (2, 3),
@@ -812,7 +800,7 @@ def test_local_attention_uses_custom_scale_factor(
             id="2d",
         ),
         pytest.param(
-            local_attention.LocalAttention2d,
+            LocalAttention2d,
             {
                 "grid_shape": (3, 5),
                 "query_shape": (2, 3),
