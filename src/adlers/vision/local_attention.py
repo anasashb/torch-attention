@@ -776,12 +776,19 @@ def _masked_local_attention_2d(
     query = _pad_to_multiple_2d(x=query, block_shape=query_shape)
 
     # Set up query blocks.
+    # Partition the input tensor into rectangular query blocks contiguous
+    # in the original image space, of size l_q = w_q * h_q (Section 3.3).
+    # Here query_shape = (h_q, w_q).
     query_indices = _gather_indices_2d(
         x=query, block_shape=query_shape, block_stride=query_shape
     )
     query_blocks = _gather_blocks_2d(x=query, indices=query_indices)
 
     # Set up key and value blocks.
+    # Memory blocks extend the query block to the top, left and right by
+    # h_m, w_m and again w_m pixels (Section 3.3). Here the region directly
+    # to the right of the query block is left out, since it is not generated
+    # yet, and memory_flange = (h_m, w_m).
     key_flange, key_center = _get_memory_region(
         x=key,
         query_block_shape=query_shape,
@@ -812,6 +819,11 @@ def _masked_local_attention_2d(
             input=padding_mask, dims=[1, 1, 1, query_elements, 1]
         )
 
+    # Mask attention weights so that positions that have not yet been
+    # generated are ignored. Query blocks are generated in raster-scan order,
+    # and positions within each block again in raster-scan order
+    # (Section 3.3). Here that means the flanges are already generated, and
+    # only the query block needs a lower-triangular mask.
     center_attention_bias = _attention_bias_lower_triangle(
         length=query_elements, device=query.device
     )
