@@ -877,7 +877,49 @@ def _masked_local_attention_2d(
 
 
 class LocalAttention1d(AttentionBase):
-    """Image Transformer local attention over 1D blocks."""
+    """
+    Implements Image Transformer's 1D local attention mechanism.
+
+    The sequence is split into query blocks of length block_length, as in the
+    1D local attention of Section 3.3 of the Image Transformer paper. For
+    images, flatten the pixels in raster-scan order first, as the paper does.
+
+    With is_causal=True, attention for a given query position can only see
+    memory positions less than or equal to the query position, in the
+    corresponding block and the previous block. This is the paper's masked
+    1D local attention. Sequences shorter than 2 * block_length use a single
+    block, which makes this full causal attention.
+
+    With is_causal=False, attention for a given query position can see all
+    memory positions in the corresponding block and filter_width many
+    positions to the left and right of the block. The paper only uses masked
+    local attention; this variant comes from Tensor2Tensor, which also treats
+    keys that are exactly zero vectors as padding and masks them out.
+
+    Args:
+        block_length (int): Query block length, l_q in the paper. Must be
+            greater than 0.
+        filter_width (int | None): Number of positions on each side of a
+            query block that it can also see when is_causal=False. When None,
+            defaults to block_length. Must be 0 or greater, and must be None
+            when is_causal=True.
+        is_causal (bool): Whether to prevent queries from attending to future
+            key positions.
+        dropout_rate (float): Dropout rate applied to attention weights
+            during training.
+        strict_mode (bool): Whether input shapes are validated on every call.
+        custom_scale_factor (float | None): Scale applied to query-key
+            scores. When None, defaults to the inverse square root of the key
+            head dimension.
+
+    Attributes:
+        block_length (int): Configured query block length.
+        filter_width (int): Configured filter width, with None resolved to
+            block_length.
+        custom_scale_factor (float | None): Configured score scaling factor.
+        is_causal (bool): Whether causal masking is enabled.
+        strict_mode (bool): Whether shape validation is enabled.
+    """
 
     def __init__(
         self,
