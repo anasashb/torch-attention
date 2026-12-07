@@ -1052,7 +1052,57 @@ class LocalAttention1d(AttentionBase):
 
 
 class LocalAttention2d(AttentionBase):
-    """Image Transformer local attention over 2D blocks."""
+    """
+    Implements Image Transformer's 2D local attention mechanism.
+
+    The sequence is reshaped row by row into a grid of shape grid_shape, so
+    it should hold the pixels in raster-scan order. The grid is split into
+    rectangular query blocks of shape query_shape, as in the 2D local
+    attention of Section 3.3 of the Image Transformer paper.
+
+    With is_causal=True, each position in a query block can attend to all
+    the generated queries in the query block, which are generated in raster
+    scan, and positions that are generated to the left and top. Query blocks
+    are themselves generated in raster-scan order, so with query_shape=(2, 2)
+    position (1, 0) comes before position (0, 2). This is the paper's masked
+    2D local attention.
+
+    With is_causal=False, the memory positions are the corresponding block
+    with memory_flange many positions added to the height and width of the
+    block, on every side. The paper only uses masked local attention; this
+    variant comes from Tensor2Tensor.
+
+    In both modes, keys that are exactly zero vectors are treated as padding
+    and masked out, as in Tensor2Tensor.
+
+    Args:
+        grid_shape (tuple[int, int]): Height and width of the grid. Their
+            product must equal the sequence length, and both must be greater
+            than 0.
+        query_shape (tuple[int, int]): Height and width of each query block,
+            (h_q, w_q) in the paper. Both must be greater than 0.
+        memory_flange (tuple[int, int]): How far memory blocks extend in
+            height and width, (h_m, w_m) in the paper. Both must be 0 or
+            greater.
+        is_causal (bool): Whether to prevent queries from attending to future
+            key positions.
+        dropout_rate (float): Dropout rate applied to attention weights
+            during training.
+        strict_mode (bool): Whether input shapes are validated on every call.
+        custom_scale_factor (float | None): Scale applied to query-key
+            scores. When None, defaults to the inverse square root of the key
+            head dimension.
+
+    Attributes:
+        grid_shape (tuple[int, int]): Configured grid height and width.
+        query_shape (tuple[int, int]): Configured query block height and
+            width.
+        memory_flange (tuple[int, int]): Configured memory flange height and
+            width.
+        custom_scale_factor (float | None): Configured score scaling factor.
+        is_causal (bool): Whether causal masking is enabled.
+        strict_mode (bool): Whether shape validation is enabled.
+    """
 
     def __init__(
         self,
@@ -1097,7 +1147,27 @@ class LocalAttention2d(AttentionBase):
         value: Tensor,
         attn_mask: Tensor | None = None,
     ) -> Tensor:
-        """Rejects attention masks, then runs the shared forward pass."""
+        """
+        Computes 2D local attention.
+
+        Args:
+            query (Tensor): Query tensor of shape [batch_size, num_heads,
+                sequence_length, head_dim].
+            key (Tensor): Key tensor of shape [batch_size, num_heads,
+                sequence_length, head_dim].
+            value (Tensor): Value tensor of shape [batch_size, num_heads,
+                sequence_length, value_head_dim].
+            attn_mask (Tensor | None): Must be None. Custom attention masks
+                are not supported.
+
+        Returns:
+            Tensor: Attention output of shape [batch_size, num_heads,
+                sequence_length, value_head_dim].
+
+        Raises:
+            ValueError: If a custom attention mask is supplied or an input shape
+                is invalid.
+        """
         if attn_mask is not None:
             raise ValueError(
                 "Local attention does not support custom attention masks; "
