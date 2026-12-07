@@ -26,7 +26,7 @@
 import math
 
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 from torch.nn import functional as F
 
 from adlers.shared._attention_base import AttentionBase
@@ -138,7 +138,7 @@ def _dot_product_attention(
     key: Tensor,
     value: Tensor,
     bias: Tensor | None,
-    dropout_rate: float = 0.0,
+    dropout: nn.Module | None = None,
 ) -> Tensor:
     """Dot-product attention.
 
@@ -163,7 +163,8 @@ def _dot_product_attention(
     weights = torch.softmax(input=logits, dim=-1)
     weights = weights.to(dtype=query.dtype)
     # Drop out attention links for each head.
-    weights = F.dropout(input=weights, p=dropout_rate)
+    if dropout is not None:
+        weights = dropout(input=weights)
     return torch.matmul(input=weights, other=value)
 
 
@@ -172,7 +173,7 @@ def _masked_local_attention_1d(
     key: Tensor,
     value: Tensor,
     block_length: int = 128,
-    dropout_rate: float = 0.0,
+    dropout: nn.Module | None = None,
 ) -> Tensor:
     """Attention to the source position and a neighborhood to the left of it.
 
@@ -218,7 +219,7 @@ def _masked_local_attention_1d(
         bias=_attention_bias_lower_triangle(
             length=block_length, device=query.device
         ),
-        dropout_rate=dropout_rate,
+        dropout=dropout,
     )
 
     # Compute attention for all subsequent query blocks.
@@ -274,7 +275,7 @@ def _masked_local_attention_1d(
         key=local_key,
         value=local_value,
         bias=bias,
-        dropout_rate=dropout_rate,
+        dropout=dropout,
     )
     tail_output = torch.reshape(
         input=tail_output,
@@ -314,6 +315,7 @@ def _local_attention_1d(
     value: Tensor,
     block_length: int = 128,
     filter_width: int = 100,
+    dropout: nn.Module | None = None,
 ) -> Tensor:
     """Strided block local self-attention.
 
@@ -428,7 +430,7 @@ def _local_attention_1d(
         key=key,
         value=value,
         bias=attention_bias,
-        dropout_rate=0.0,
+        dropout=dropout,
     )
     output = torch.reshape(
         input=output, shape=[batch_size, num_heads, -1, value_head_dim]
@@ -472,6 +474,7 @@ def _local_attention_2d(
     value: Tensor,
     query_shape: tuple[int, int] = (8, 16),
     memory_flange: tuple[int, int] = (8, 16),
+    dropout: nn.Module | None = None,
 ) -> Tensor:
     """Strided block local self-attention.
 
@@ -540,7 +543,7 @@ def _local_attention_2d(
         key=key_blocks,
         value=value_blocks,
         bias=attention_bias,
-        dropout_rate=0.0,
+        dropout=dropout,
     )
     # Put representations back into original shapes.
     padded_output_shape = [*query.shape[:-1], value.shape[-1]]
@@ -718,6 +721,7 @@ def _masked_local_attention_2d(
     value: Tensor,
     query_shape: tuple[int, int] = (8, 16),
     memory_flange: tuple[int, int] = (8, 16),
+    dropout: nn.Module | None = None,
 ) -> Tensor:
     """Strided block local self-attention.
 
@@ -818,7 +822,7 @@ def _masked_local_attention_2d(
         key=key_blocks,
         value=value_blocks,
         bias=attention_bias,
-        dropout_rate=0.0,
+        dropout=dropout,
     )
     # Put representations back into original shapes.
     padded_output_shape = [*query.shape[:-1], value.shape[-1]]
@@ -839,6 +843,7 @@ class LocalAttention1d(AttentionBase):
         block_length: int = 128,
         filter_width: int | None = None,
         is_causal: bool = False,
+        dropout_rate: float = 0.0,
         strict_mode: bool = True,
         custom_scale_factor: float | None = None,
     ) -> None:
@@ -861,6 +866,7 @@ class LocalAttention1d(AttentionBase):
 
         super().__init__(
             is_causal=is_causal,
+            dropout_rate=dropout_rate,
             strict_mode=strict_mode,
             custom_scale_factor=custom_scale_factor,
         )
@@ -928,6 +934,7 @@ class LocalAttention1d(AttentionBase):
                 key=key,
                 value=value,
                 block_length=self.block_length,
+                dropout=self.dropout,
             )
         return _local_attention_1d(
             query=query,
@@ -935,6 +942,7 @@ class LocalAttention1d(AttentionBase):
             value=value,
             block_length=self.block_length,
             filter_width=self.filter_width,
+            dropout=self.dropout,
         )
 
 
@@ -947,6 +955,7 @@ class LocalAttention2d(AttentionBase):
         query_shape: tuple[int, int] = (8, 16),
         memory_flange: tuple[int, int] = (8, 16),
         is_causal: bool = False,
+        dropout_rate: float = 0.0,
         strict_mode: bool = True,
         custom_scale_factor: float | None = None,
     ) -> None:
@@ -968,6 +977,7 @@ class LocalAttention2d(AttentionBase):
 
         super().__init__(
             is_causal=is_causal,
+            dropout_rate=dropout_rate,
             strict_mode=strict_mode,
             custom_scale_factor=custom_scale_factor,
         )
@@ -1047,5 +1057,6 @@ class LocalAttention2d(AttentionBase):
             value=torch.unflatten(input=value, dim=2, sizes=self.grid_shape),
             query_shape=self.query_shape,
             memory_flange=self.memory_flange,
+            dropout=self.dropout,
         )
         return torch.flatten(input=output, start_dim=2, end_dim=3)

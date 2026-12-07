@@ -198,7 +198,6 @@ def test_dot_product_attention_matches_reference(
         key=torch.from_numpy(k),
         value=torch.from_numpy(v),
         bias=torch.from_numpy(bias),
-        dropout_rate=0.0,
     )
 
     torch.testing.assert_close(
@@ -319,7 +318,6 @@ def test_masked_local_attention_1d_matches_reference(
         key=torch.from_numpy(k),
         value=torch.from_numpy(v),
         block_length=block_length,
-        dropout_rate=0.0,
     )
 
     torch.testing.assert_close(
