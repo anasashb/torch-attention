@@ -475,6 +475,7 @@ def test_local_attention_1d_class_matches_function_on_scaled_query(
             query=scaled_query, key=key, value=value, block_length=block_length
         )
     else:
+        assert expected_filter_width is not None
         expected = local_attention._local_attention_1d(
             query=scaled_query,
             key=key,

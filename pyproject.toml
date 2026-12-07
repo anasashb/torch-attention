@@ -84,12 +84,16 @@ namespaces = false
 [tool.black]
 line-length = 80
 target-version = ["py311"]
+force-exclude = "^/tests/reference/"
 
 [tool.isort]
 profile = "black"
 line_length = 80
+extend_skip_glob = ["tests/reference/*"]
+filter_files = true
 
 [tool.mypy]
+exclude = ["^tests/reference/"]
 ignore_missing_imports = true
 disallow_untyped_defs = true
 check_untyped_defs = true

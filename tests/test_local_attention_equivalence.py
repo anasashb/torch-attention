@@ -79,18 +79,19 @@ def test_ones_matrix_band_part_matches_reference(
     out_shape: list[int] | None,
 ) -> None:
     """Checks ones_matrix_band_part against the Tensor2Tensor reference."""
-    arguments = {
-        "rows": rows,
-        "cols": cols,
-        "num_lower": num_lower,
-        "num_upper": num_upper,
-    }
-
     expected = common_attention.ones_matrix_band_part(
-        **arguments, out_shape=out_shape
+        rows=rows,
+        cols=cols,
+        num_lower=num_lower,
+        num_upper=num_upper,
+        out_shape=out_shape,
     )
     actual = local_attention._ones_matrix_band_part(
-        **arguments, out_shape=out_shape
+        rows=rows,
+        cols=cols,
+        num_lower=num_lower,
+        num_upper=num_upper,
+        out_shape=out_shape,
     )
 
     torch.testing.assert_close(
