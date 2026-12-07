@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-07
+
+### Added
+
+- Added Image Transformer's 1D and 2D local attention mechanisms, ported to
+  PyTorch from Tensor2Tensor.
+- Made `LocalAttention1d` and `LocalAttention2d` available from `adlers` and
+  `adlers.vision`.
+- Added 1D and 2D local attention to the benchmark.
+- Included Apache 2.0 attribution for the Tensor2Tensor code adapted in this
+  release.
+
 ## [0.8.0] - 2026-10-09
 
 ### Added
