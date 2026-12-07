@@ -20,6 +20,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#
+# Paper:
+# Image Transformer
+# https://arxiv.org/abs/1802.05751v3
+#
+# Equation references below refer to this paper.
 
 """Utilities for attention."""
 
