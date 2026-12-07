@@ -370,6 +370,8 @@ def _local_attention_1d(
         return F.pad(input=x, pad=(0, 0, pad_length, pad_length))
 
     # Set up query blocks.
+    # Partition the length into non-overlapping query blocks Q of length
+    # l_q = block_length (Section 3.3).
     # [batch, heads, blocks_q, block_length, depth_k]
     query = pad_to_multiple(x=query, pad_length=block_length)
     query = _reshape_by_blocks(
@@ -378,6 +380,9 @@ def _local_attention_1d(
     total_query_blocks = query.shape[2]
 
     # Set up key and value blocks.
+    # Restrict the positions in the memory block M to a local neighborhood
+    # around Q (Section 3.3). Here that is Q plus filter_width positions on
+    # each side.
     # [batch, heads, blocks_k, block_length, depth_k]
     blocks_per_filter_width = filter_width // block_length
     remaining_items = filter_width % block_length
