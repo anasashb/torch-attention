@@ -737,3 +737,39 @@ def test_local_attention_applies_dropout_only_during_training(
             query=query, key=key, value=value
         )
     torch.testing.assert_close(actual=output, expected=expected_output)
+
+
+@pytest.mark.parametrize(
+    argnames=("attention_class", "options"),
+    argvalues=[
+        pytest.param(
+            local_attention.LocalAttention1d, {"block_length": 4}, id="1d"
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {
+                "grid_shape": (3, 5),
+                "query_shape": (2, 3),
+                "memory_flange": (1, 1),
+            },
+            id="2d",
+        ),
+    ],
+)
+def test_local_attention_uses_custom_scale_factor(
+    make_qkv: MakeQKV,
+    attention_class: type[torch.nn.Module],
+    options: dict[str, object],
+) -> None:
+    """Checks that a custom scale factor replaces the default scaling."""
+    query, key, value = make_qkv(num_queries=15, num_keys=15)
+    attention = attention_class(custom_scale_factor=0.5, **options)
+
+    output = attention(query=query, key=key, value=value)
+
+    # The default scale is 1/sqrt(head_dim), so pre-multiplying the query
+    # by sqrt(head_dim) turns it into a scale of 0.5.
+    expected = attention_class(**options)(
+        query=query * 0.5 * math.sqrt(query.shape[-1]), key=key, value=value
+    )
+    torch.testing.assert_close(actual=output, expected=expected)
