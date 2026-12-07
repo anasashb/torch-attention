@@ -880,6 +880,30 @@ class LocalAttention1d(AttentionBase):
             attn_mask=None,
         )
 
+    def _validate_shapes(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None,
+    ) -> None:
+        """Validates tensor shapes for 1D local attention."""
+        super()._validate_shapes(
+            query=query,
+            key=key,
+            value=value,
+            attn_mask=attn_mask,
+        )
+
+        num_queries = query.shape[-2]
+        num_keys = key.shape[-2]
+        if num_queries != num_keys:
+            raise ValueError(
+                "Local attention requires matching query and key sequence "
+                f"lengths; got query length {num_queries} and key length "
+                f"{num_keys}. Use the same sequence length for both tensors."
+            )
+
     def _attend(
         self,
         query: Tensor,
@@ -961,8 +985,16 @@ class LocalAttention2d(AttentionBase):
             attn_mask=attn_mask,
         )
 
-        height, width = self.grid_shape
         num_queries = query.shape[-2]
+        num_keys = key.shape[-2]
+        if num_queries != num_keys:
+            raise ValueError(
+                "Local attention requires matching query and key sequence "
+                f"lengths; got query length {num_queries} and key length "
+                f"{num_keys}. Use the same sequence length for both tensors."
+            )
+
+        height, width = self.grid_shape
         if num_queries != height * width:
             raise ValueError(
                 "LocalAttention2d was configured with grid_shape="
