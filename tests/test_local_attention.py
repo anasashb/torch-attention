@@ -682,3 +682,58 @@ def test_local_attention_2d_supports_different_value_head_dimension(
     # equal-width path cut down to the first channels is the expected result.
     expected = attention(query=query, key=key, value=value)[..., :4]
     torch.testing.assert_close(actual=output, expected=expected)
+
+
+@pytest.mark.parametrize(argnames="training", argvalues=[True, False])
+@pytest.mark.parametrize(
+    argnames=("attention_class", "options"),
+    argvalues=[
+        pytest.param(
+            local_attention.LocalAttention1d, {"block_length": 4}, id="1d"
+        ),
+        pytest.param(
+            local_attention.LocalAttention1d,
+            {"block_length": 4, "is_causal": True},
+            id="causal-1d",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {
+                "grid_shape": (3, 5),
+                "query_shape": (2, 3),
+                "memory_flange": (1, 1),
+            },
+            id="2d",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {
+                "grid_shape": (3, 5),
+                "query_shape": (2, 3),
+                "memory_flange": (1, 1),
+                "is_causal": True,
+            },
+            id="causal-2d",
+        ),
+    ],
+)
+def test_local_attention_applies_dropout_only_during_training(
+    make_qkv: MakeQKV,
+    attention_class: type[torch.nn.Module],
+    options: dict[str, object],
+    training: bool,
+) -> None:
+    """Checks that configured dropout applies in training but not evaluation."""
+    query, key, value = make_qkv(num_queries=15, num_keys=15)
+    attention = attention_class(dropout_rate=1.0, **options)
+    attention.train(mode=training)
+
+    output = attention(query=query, key=key, value=value)
+
+    if training:
+        expected_output = torch.zeros_like(input=output)
+    else:
+        expected_output = attention_class(**options)(
+            query=query, key=key, value=value
+        )
+    torch.testing.assert_close(actual=output, expected=expected_output)
