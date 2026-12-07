@@ -965,7 +965,27 @@ class LocalAttention1d(AttentionBase):
         value: Tensor,
         attn_mask: Tensor | None = None,
     ) -> Tensor:
-        """Rejects attention masks, then runs the shared forward pass."""
+        """
+        Computes 1D local attention.
+
+        Args:
+            query (Tensor): Query tensor of shape [batch_size, num_heads,
+                sequence_length, head_dim].
+            key (Tensor): Key tensor of shape [batch_size, num_heads,
+                sequence_length, head_dim].
+            value (Tensor): Value tensor of shape [batch_size, num_heads,
+                sequence_length, value_head_dim].
+            attn_mask (Tensor | None): Must be None. Custom attention masks
+                are not supported.
+
+        Returns:
+            Tensor: Attention output of shape [batch_size, num_heads,
+                sequence_length, value_head_dim].
+
+        Raises:
+            ValueError: If a custom attention mask is supplied or an input shape
+                is invalid.
+        """
         if attn_mask is not None:
             raise ValueError(
                 "Local attention does not support custom attention masks; "
