@@ -567,3 +567,20 @@ def test_causal_local_attention_1d_rejects_filter_width() -> None:
         "Causal LocalAttention1d does not support filter_width; "
         "got filter_width=2. Set filter_width=None or is_causal=False."
     )
+
+
+def test_local_attention_2d_rejects_length_that_does_not_fit_grid(
+    make_qkv: MakeQKV,
+) -> None:
+    """Checks that LocalAttention2d requires its grid to match the length."""
+    query, key, value = make_qkv(num_queries=14, num_keys=14)
+    attention = local_attention.LocalAttention2d(grid_shape=(3, 5))
+
+    with pytest.raises(ValueError) as error:
+        attention(query=query, key=key, value=value)
+
+    assert str(error.value) == (
+        "LocalAttention2d was configured with grid_shape=(3, 5); got query "
+        "length 14. Set grid_shape so that height * width equals the query "
+        "length."
+    )
