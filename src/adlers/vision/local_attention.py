@@ -963,6 +963,8 @@ class LocalAttention1d(AttentionBase):
         value: Tensor,
         attn_mask: Tensor | None,
     ) -> Tensor:
+        # Divide the logits by sqrt(d) (Equation 1) by scaling the query once,
+        # before it is split into blocks. Here d is the key head dimension.
         query = query * self._get_scale_factor(key=key)
         if self.is_causal:
             return _masked_local_attention_1d(
@@ -1081,6 +1083,8 @@ class LocalAttention2d(AttentionBase):
         value: Tensor,
         attn_mask: Tensor | None,
     ) -> Tensor:
+        # Divide the logits by sqrt(d) (Equation 1) by scaling the query once,
+        # before it is split into blocks. Here d is the key head dimension.
         query = query * self._get_scale_factor(key=key)
         function = (
             _masked_local_attention_2d
