@@ -535,12 +535,18 @@ def _local_attention_2d(
     )
 
     # Set up query blocks.
+    # Partition the input tensor into rectangular query blocks contiguous
+    # in the original image space, of size l_q = w_q * h_q (Section 3.3).
+    # Here query_shape = (h_q, w_q).
     query_indices = _gather_indices_2d(
         x=query, block_shape=query_shape, block_stride=query_shape
     )
     query_blocks = _gather_blocks_2d(x=query, indices=query_indices)
 
     # Set up key and value blocks.
+    # Memory blocks extend the query block to the top, left and right by
+    # h_m, w_m and again w_m pixels (Section 3.3). Here they also extend h_m
+    # pixels to the bottom, and memory_flange = (h_m, w_m).
     memory_shape = (
         query_shape[0] + 2 * memory_flange[0],
         query_shape[1] + 2 * memory_flange[1],
