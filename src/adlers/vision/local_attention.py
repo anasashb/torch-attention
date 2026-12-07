@@ -54,16 +54,16 @@ def _ones_matrix_band_part(
     """Matrix band part of ones.
 
     Args:
-      rows: int determining number of rows in output
-      cols: int
-      num_lower: int, maximum distance backward. Negative values indicate
-        unlimited.
-      num_upper: int, maximum distance forward. Negative values indicate
-        unlimited.
-      out_shape: shape to reshape output by.
+        rows: int determining number of rows in output
+        cols: int
+        num_lower: int, maximum distance backward. Negative values indicate
+            unlimited.
+        num_upper: int, maximum distance forward. Negative values indicate
+            unlimited.
+        out_shape: shape to reshape output by.
 
     Returns:
-      Tensor of size rows * cols reshaped into shape out_shape.
+        Tensor of size rows * cols reshaped into shape out_shape.
     """
     row_index = torch.arange(end=rows, device=device)[:, None]
     col_index = torch.arange(end=cols, device=device)[None, :]
@@ -82,11 +82,11 @@ def _embedding_to_padding(emb: Tensor) -> Tensor:
     We have hacked symbol_modality to return all-zero embeddings for padding.
 
     Args:
-      emb: a Tensor with shape [..., depth].
+        emb: a Tensor with shape [..., depth].
 
     Returns:
-      a float Tensor with shape [...]. Each element is 1 if its corresponding
-      embedding vector is all zero, and is 0 otherwise.
+        a float Tensor with shape [...]. Each element is 1 if its corresponding
+        embedding vector is all zero, and is 0 otherwise.
     """
     emb_sum = torch.sum(input=torch.abs(input=emb), dim=-1)
     return torch.eq(input=emb_sum, other=0.0).to(dtype=torch.float32)
@@ -106,14 +106,14 @@ def _attention_bias_local(
     This does not actually save any computation.
 
     Args:
-      length: int
-      max_backward: int, maximum distance backward to attend. Negative values
-        indicate unlimited.
-      max_forward: int, maximum distance forward to attend. Negative values
-        indicate unlimited.
+        length: int
+        max_backward: int, maximum distance backward to attend. Negative values
+            indicate unlimited.
+        max_forward: int, maximum distance forward to attend. Negative values
+            indicate unlimited.
 
     Returns:
-      a `Tensor` with shape [1, 1, length, length].
+        a `Tensor` with shape [1, 1, length, length].
     """
     band = _ones_matrix_band_part(
         rows=length,
@@ -134,10 +134,10 @@ def _attention_bias_lower_triangle(
     Allows a query to attend to all positions up to and including its own.
 
     Args:
-     length: a Scalar.
+        length: a Scalar.
 
     Returns:
-      a `Tensor` with shape [1, 1, length, length].
+        a `Tensor` with shape [1, 1, length, length].
     """
     return _attention_bias_local(
         length=length, max_backward=-1, max_forward=0, device=device
@@ -154,16 +154,16 @@ def _dot_product_attention(
     """Dot-product attention.
 
     Args:
-      q: Tensor with shape [..., length_q, depth_k].
-      k: Tensor with shape [..., length_kv, depth_k]. Leading dimensions must
-        match with q.
-      v: Tensor with shape [..., length_kv, depth_v] Leading dimensions must
-        match with q.
-      bias: bias Tensor (see attention_bias())
-      dropout_rate: a float.
+        q: Tensor with shape [..., length_q, depth_k].
+        k: Tensor with shape [..., length_kv, depth_k]. Leading dimensions must
+            match with q.
+        v: Tensor with shape [..., length_kv, depth_v] Leading dimensions must
+            match with q.
+        bias: bias Tensor (see attention_bias())
+        dropout_rate: a float.
 
     Returns:
-      Tensor with shape [..., length_q, depth_v].
+        Tensor with shape [..., length_q, depth_v].
     """
     logits = torch.matmul(
         input=query, other=key.mT
@@ -193,14 +193,14 @@ def _masked_local_attention_1d(
     query position, in the corresponding block and the previous block.
 
     Args:
-      q: a Tensor with shape [batch, heads, length, depth_k]
-      k: a Tensor with shape [batch, heads, length, depth_k]
-      v: a Tensor with shape [batch, heads, length, depth_v]
-      block_length: an integer
-      dropout_rate: Dropout rate for attention dropout
+        q: a Tensor with shape [batch, heads, length, depth_k]
+        k: a Tensor with shape [batch, heads, length, depth_k]
+        v: a Tensor with shape [batch, heads, length, depth_v]
+        block_length: an integer
+        dropout_rate: Dropout rate for attention dropout
 
     Returns:
-      a Tensor of shape [batch, heads, length, depth_v]
+        a Tensor of shape [batch, heads, length, depth_v]
     """
     batch, heads, length, head_dim = query.shape
     value_head_dim = value.shape[-1]
@@ -342,15 +342,15 @@ def _local_attention_1d(
     and filter_width many positions to the left and right of the block.
 
     Args:
-      q: a Tensor with shape [batch, heads, length, depth_k]
-      k: a Tensor with shape [batch, heads, length, depth_k]
-      v: a Tensor with shape [batch, heads, length, depth_v]
-      block_length: an integer
-      filter_width: an integer indicating how much to look left and right of the
-        block.
+        q: a Tensor with shape [batch, heads, length, depth_k]
+        k: a Tensor with shape [batch, heads, length, depth_k]
+        v: a Tensor with shape [batch, heads, length, depth_v]
+        block_length: an integer
+        filter_width: an integer indicating how much to look left and right of
+            the block.
 
     Returns:
-      a Tensor of shape [batch, heads, length, depth_v]
+        a Tensor of shape [batch, heads, length, depth_v]
     """
     # Check that q, k, v have the same shape except in their depth dimension.
     if query.shape[:-1] != key.shape[:-1]:
@@ -470,13 +470,13 @@ def _reshape_by_blocks(
     """Reshapes input by splitting its length over blocks of memory_block_size.
 
     Args:
-      x: a Tensor with shape [batch, heads, length, depth]
-      x_shape: tf.TensorShape of x.
-      memory_block_size: Integer which divides length.
+        x: a Tensor with shape [batch, heads, length, depth]
+        x_shape: tf.TensorShape of x.
+        memory_block_size: Integer which divides length.
 
     Returns:
-      Tensor with shape
-      [batch, heads, length // memory_block_size, memory_block_size, depth].
+        Tensor with shape
+        [batch, heads, length // memory_block_size, memory_block_size, depth].
     """
     x = torch.reshape(
         input=x,
@@ -508,16 +508,17 @@ def _local_attention_2d(
     (namely, left, top, and right).
 
     Args:
-      q: a Tensor with shape [batch, heads, h, w, depth_k]
-      k: a Tensor with shape [batch, heads, h, w, depth_k]
-      v: a Tensor with shape [batch, heads, h, w, depth_v]. In the current
-        implementation, depth_v must be equal to depth_k.
-      query_shape: an tuple indicating the height and width of each query block.
-      memory_flange: an integer indicating how much to look in height and width
-        from each query block.
+        q: a Tensor with shape [batch, heads, h, w, depth_k]
+        k: a Tensor with shape [batch, heads, h, w, depth_k]
+        v: a Tensor with shape [batch, heads, h, w, depth_v]. In the current
+            implementation, depth_v must be equal to depth_k.
+        query_shape: an tuple indicating the height and width of each query
+            block.
+        memory_flange: an integer indicating how much to look in height and
+            width from each query block.
 
     Returns:
-      a Tensor of shape [batch, heads, h, w, depth_v]
+        a Tensor of shape [batch, heads, h, w, depth_v]
     """
     value_shape = value.shape
 
@@ -589,11 +590,11 @@ def _pad_to_multiple_2d(x: Tensor, block_shape: tuple[int, int]) -> Tensor:
     """Making sure x is a multiple of shape.
 
     Args:
-      x: a [batch, heads, h, w, depth] or [batch, h, w, depth] tensor
-      block_shape: a 2-d list of integer shapes
+        x: a [batch, heads, h, w, depth] or [batch, h, w, depth] tensor
+        block_shape: a 2-d list of integer shapes
 
     Returns:
-      padded_x: a [batch, heads, h, w, depth] or [batch, h, w, depth] tensor
+        padded_x: a [batch, heads, h, w, depth] or [batch, h, w, depth] tensor
     """
     old_shape = list(x.shape)
     paddings: tuple[int, ...]
@@ -672,16 +673,16 @@ def _get_memory_region(
 ) -> tuple[Tensor | None, Tensor]:
     """Get the memory regions that surround a 2d query.
 
-      The memory regions will be the left and top right.
+    The memory regions will be the left and top right.
 
     Args:
-      x: A tensor with shape [batch, heads, height, width, depth]
-      query_block_shape: a 2-d tuple of integers
-      memory_flange: a 2-d tuple of integers
-      q_indices: a tensor of indices for each of the center blocks.
-        [num_blocks, block_length]
+        x: A tensor with shape [batch, heads, height, width, depth]
+        query_block_shape: a 2-d tuple of integers
+        memory_flange: a 2-d tuple of integers
+        q_indices: a tensor of indices for each of the center blocks.
+            [num_blocks, block_length]
     Returns:
-      x_flange: A tensor of shape [batch, heads, #blocks, block_length, depth]
+        x_flange: A tensor of shape [batch, heads, #blocks, block_length, depth]
     """
     # Padding x to be multiple of query_shape and then
     # extracting the memory blocks from the same regions as the query blocks
@@ -762,18 +763,19 @@ def _masked_local_attention_2d(
     block.
 
     Args:
-      q: a Tensor with shape [batch, heads, h, w, depth_k]
-      k: a Tensor with shape [batch, heads, h, w, depth_k]
-      v: a Tensor with shape [batch, heads, h, w, depth_v]. In the current
-        implementation, depth_v must be equal to depth_k.
-      query_shape: an tuple indicating the height and width of each query block.
-        query_shape = block_shape
-      memory_flange: an integer indicating how much to look in height and width
-        from each query block.
-        memory shape = query_shape + (block_flange[0], 2*block_flange[1])
+        q: a Tensor with shape [batch, heads, h, w, depth_k]
+        k: a Tensor with shape [batch, heads, h, w, depth_k]
+        v: a Tensor with shape [batch, heads, h, w, depth_v]. In the current
+            implementation, depth_v must be equal to depth_k.
+        query_shape: an tuple indicating the height and width of each query
+            block.
+            query_shape = block_shape
+        memory_flange: an integer indicating how much to look in height and
+            width from each query block.
+            memory shape = query_shape + (block_flange[0], 2*block_flange[1])
 
     Returns:
-      a Tensor of shape [batch, heads, h, w, depth_v]
+        a Tensor of shape [batch, heads, h, w, depth_v]
     """
     value_shape = value.shape
 
