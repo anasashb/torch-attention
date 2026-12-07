@@ -543,9 +543,9 @@ def _local_attention_2d(
         dropout_rate=0.0,
     )
     # Put representations back into original shapes.
-    padded_query_shape = list(query.shape)
+    padded_output_shape = [*query.shape[:-1], value.shape[-1]]
     output = _scatter_blocks_2d(
-        x=output, indices=query_indices, shape=padded_query_shape
+        x=output, indices=query_indices, shape=padded_output_shape
     )
 
     # Remove the padding if introduced.
@@ -821,9 +821,9 @@ def _masked_local_attention_2d(
         dropout_rate=0.0,
     )
     # Put representations back into original shapes.
-    padded_query_shape = list(query.shape)
+    padded_output_shape = [*query.shape[:-1], value.shape[-1]]
     output = _scatter_blocks_2d(
-        x=output, indices=query_indices, shape=padded_query_shape
+        x=output, indices=query_indices, shape=padded_output_shape
     )
 
     # Remove the padding if introduced.
