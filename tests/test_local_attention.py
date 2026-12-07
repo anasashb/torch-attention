@@ -773,3 +773,71 @@ def test_local_attention_uses_custom_scale_factor(
         query=query * 0.5 * math.sqrt(query.shape[-1]), key=key, value=value
     )
     torch.testing.assert_close(actual=output, expected=expected)
+
+
+@pytest.mark.parametrize(
+    argnames="device",
+    argvalues=[
+        pytest.param(torch.device("cpu"), id="cpu"),
+        pytest.param(
+            torch.device("cuda"),
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="CUDA is not available"
+            ),
+            id="cuda",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    argnames="dtype", argvalues=[torch.float64, torch.float16, torch.bfloat16]
+)
+@pytest.mark.parametrize(
+    argnames=("attention_class", "options"),
+    argvalues=[
+        pytest.param(
+            local_attention.LocalAttention1d, {"block_length": 4}, id="1d"
+        ),
+        pytest.param(
+            local_attention.LocalAttention1d,
+            {"block_length": 4, "is_causal": True},
+            id="causal-1d",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {
+                "grid_shape": (3, 5),
+                "query_shape": (2, 3),
+                "memory_flange": (1, 1),
+            },
+            id="2d",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {
+                "grid_shape": (3, 5),
+                "query_shape": (2, 3),
+                "memory_flange": (1, 1),
+                "is_causal": True,
+            },
+            id="causal-2d",
+        ),
+    ],
+)
+def test_local_attention_preserves_device_and_dtype(
+    make_qkv: MakeQKV,
+    attention_class: type[torch.nn.Module],
+    options: dict[str, object],
+    dtype: torch.dtype,
+    device: torch.device,
+) -> None:
+    """Checks that local attention keeps the input device and dtype."""
+    query, key, value = (
+        tensor.to(device=device, dtype=dtype)
+        for tensor in make_qkv(num_queries=15, num_keys=15)
+    )
+
+    output = attention_class(**options)(query=query, key=key, value=value)
+
+    assert output.device == query.device
+    assert output.dtype == dtype
+    assert torch.isfinite(input=output).all()
