@@ -15,6 +15,8 @@ import torch
 from adlers import (
     CrossCovarianceAttention,
     LinearAttention,
+    LocalAttention1d,
+    LocalAttention2d,
     ProbSparseAttention,
     ScaledDotProductAttention,
 )
@@ -81,6 +83,28 @@ set `learnable_temperature=False` to use fixed temperatures of `1.0`.
 
 Query, key, and value sequence lengths and head dimensions must match.
 Causal masking and custom attention masks are not supported.
+
+### Local attention
+
+`LocalAttention1d` and `LocalAttention2d` implement
+[Image Transformer's local attention](https://arxiv.org/abs/1802.05751v3).
+
+```python
+attention = LocalAttention1d(block_length=4, is_causal=True)
+output = attention(query=query, key=key, value=value)
+
+attention = LocalAttention2d(
+    grid_shape=(4, 4), query_shape=(2, 2), memory_flange=(1, 1)
+)
+output = attention(query=query, key=key, value=value)
+```
+
+Set `is_causal=True` for causal local attention. For `LocalAttention2d`,
+`grid_shape` is the height and width of the image the sequence was flattened
+from.
+
+Query, key, and value sequence lengths must match. Custom attention masks are
+not supported.
 
 ## Supported Tensor and mask shapes
 
