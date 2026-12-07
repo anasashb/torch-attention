@@ -15,7 +15,6 @@
 # https://proceedings.mlr.press/v119/katharopoulos20a.html
 #
 # Equation references below refer to this paper.
-#
 
 """Implement Linear Attention."""
 
