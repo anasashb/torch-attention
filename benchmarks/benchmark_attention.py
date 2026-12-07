@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import platform
 import subprocess  # noqa: S404
 import sys
@@ -19,6 +20,8 @@ from torch import Tensor
 from adlers import (
     CrossCovarianceAttention,
     LinearAttention,
+    LocalAttention1d,
+    LocalAttention2d,
     ProbSparseAttention,
     ScaledDotProductAttention,
 )
@@ -37,6 +40,8 @@ _MECHANISM_LABELS = {
     "adlers-probsparse": "ADLERS ProbSparse",
     "adlers-linear": "ADLERS Linear",
     "adlers-xca": "ADLERS XCA (fixed)",
+    "adlers-local-1d": "ADLERS Local 1D",
+    "adlers-local-2d": "ADLERS Local 2D",
 }
 _SCHEMA_VERSION = 1
 _SEED = 66
@@ -77,6 +82,16 @@ def _device(value: str) -> torch.device:
         raise argparse.ArgumentTypeError("CUDA is not available")
 
     return device
+
+
+def _grid_shape(sequence_length: int) -> tuple[int, int]:
+    # The squarest grid whose height divides the sequence length.
+    height = max(
+        divisor
+        for divisor in range(1, math.isqrt(sequence_length) + 1)
+        if sequence_length % divisor == 0
+    )
+    return height, sequence_length // height
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -166,6 +181,11 @@ def _make_attention_call(
             CrossCovarianceAttention,
             num_heads=query.shape[1],
             learnable_temperature=False,
+        ),
+        "adlers-local-1d": LocalAttention1d,
+        "adlers-local-2d": partial(
+            LocalAttention2d,
+            grid_shape=_grid_shape(sequence_length=query.shape[2]),
         ),
     }
     attention = constructors[mechanism](
