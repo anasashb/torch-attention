@@ -610,3 +610,53 @@ def test_local_attention_rejects_mismatched_query_and_key_lengths(
         "got query length 15 and key length 10. Use the same sequence length "
         "for both tensors."
     )
+
+
+@pytest.mark.parametrize(
+    argnames=("attention_class", "options", "message"),
+    argvalues=[
+        pytest.param(
+            local_attention.LocalAttention1d,
+            {"block_length": 0},
+            "LocalAttention1d block_length must be greater than 0; got 0.",
+            id="block-length",
+        ),
+        pytest.param(
+            local_attention.LocalAttention1d,
+            {"filter_width": -1},
+            "LocalAttention1d filter_width must be 0 or greater; got -1.",
+            id="filter-width",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {"grid_shape": (0, 5)},
+            "LocalAttention2d grid_shape must contain values greater than 0; "
+            "got (0, 5).",
+            id="grid-shape",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {"grid_shape": (3, 5), "query_shape": (2, 0)},
+            "LocalAttention2d query_shape must contain values greater than 0; "
+            "got (2, 0).",
+            id="query-shape",
+        ),
+        pytest.param(
+            local_attention.LocalAttention2d,
+            {"grid_shape": (3, 5), "memory_flange": (-1, 1)},
+            "LocalAttention2d memory_flange must contain values of 0 or "
+            "greater; got (-1, 1).",
+            id="memory-flange",
+        ),
+    ],
+)
+def test_local_attention_rejects_invalid_sizes(
+    attention_class: type[torch.nn.Module],
+    options: dict[str, object],
+    message: str,
+) -> None:
+    """Checks that local attention rejects sizes it cannot block with."""
+    with pytest.raises(ValueError) as error:
+        attention_class(**options)
+
+    assert str(error.value) == message
