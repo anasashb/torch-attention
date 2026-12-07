@@ -848,6 +848,16 @@ class LocalAttention1d(AttentionBase):
                 f"got filter_width={filter_width}. Set filter_width=None or "
                 "is_causal=False."
             )
+        if block_length <= 0:
+            raise ValueError(
+                "LocalAttention1d block_length must be greater than 0; "
+                f"got {block_length}."
+            )
+        if filter_width is not None and filter_width < 0:
+            raise ValueError(
+                "LocalAttention1d filter_width must be 0 or greater; "
+                f"got {filter_width}."
+            )
 
         super().__init__(
             is_causal=is_causal,
@@ -940,6 +950,22 @@ class LocalAttention2d(AttentionBase):
         strict_mode: bool = True,
         custom_scale_factor: float | None = None,
     ) -> None:
+        if min(grid_shape) <= 0:
+            raise ValueError(
+                "LocalAttention2d grid_shape must contain values greater "
+                f"than 0; got {grid_shape}."
+            )
+        if min(query_shape) <= 0:
+            raise ValueError(
+                "LocalAttention2d query_shape must contain values greater "
+                f"than 0; got {query_shape}."
+            )
+        if min(memory_flange) < 0:
+            raise ValueError(
+                "LocalAttention2d memory_flange must contain values of 0 or "
+                f"greater; got {memory_flange}."
+            )
+
         super().__init__(
             is_causal=is_causal,
             strict_mode=strict_mode,
