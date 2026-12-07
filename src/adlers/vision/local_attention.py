@@ -946,6 +946,30 @@ class LocalAttention2d(AttentionBase):
             attn_mask=None,
         )
 
+    def _validate_shapes(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None,
+    ) -> None:
+        """Validates tensor shapes for 2D local attention."""
+        super()._validate_shapes(
+            query=query,
+            key=key,
+            value=value,
+            attn_mask=attn_mask,
+        )
+
+        height, width = self.grid_shape
+        num_queries = query.shape[-2]
+        if num_queries != height * width:
+            raise ValueError(
+                "LocalAttention2d was configured with grid_shape="
+                f"{self.grid_shape}; got query length {num_queries}. Set "
+                "grid_shape so that height * width equals the query length."
+            )
+
     def _attend(
         self,
         query: Tensor,
