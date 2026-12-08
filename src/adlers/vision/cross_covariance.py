@@ -13,6 +13,7 @@
 # https://arxiv.org/abs/2106.09681v2
 #
 # Equation and algorithm references below refer to this paper.
+
 """Cross-covariance attention from the implementation of Cross-Covariance Image Transformer (XCiT).
 
 Based on the timm and DeiT code bases:

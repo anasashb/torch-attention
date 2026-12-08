@@ -29,6 +29,8 @@ exclude = [
     "site-packages",
     "venv",
 ]
+extend-exclude = ["tests/reference"]
+force-exclude = true
 
 line-length = 80
 indent-width = 4

@@ -53,6 +53,8 @@ def test_attention_latency_benchmark(
     assert "ADLERS einsum" in output
     assert "ADLERS ProbSparse" in output
     assert "ADLERS Linear" in output
+    assert "ADLERS Local 1D" in output
+    assert "ADLERS Local 2D" in output
     if causal_args:
         assert "ADLERS XCA" not in output
     else:
