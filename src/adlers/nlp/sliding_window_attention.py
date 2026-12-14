@@ -7,7 +7,6 @@
 # See LICENSES/Apache-2.0.txt and NOTICE.
 
 from functools import lru_cache
-from typing import Union
 
 import torch
 import torch.nn.functional as F
@@ -22,9 +21,9 @@ def _get_invalid_locations_mask_fixed_dilation(seq_len: int, w: int, d: int):
     return torch.stack(diagonals_list, dim=-1)
 
 
-@lru_cache()
+@lru_cache
 def _get_invalid_locations_mask(
-    w: int, d: Union[torch.Tensor, int], autoregressive: bool, device: str
+    w: int, d: torch.Tensor | int, autoregressive: bool, device: str
 ):
     if isinstance(d, int):
         affected_seq_len = w * d
@@ -53,7 +52,7 @@ def _get_invalid_locations_mask(
 def mask_invalid_locations(
     input_tensor: torch.Tensor,
     w: int,
-    d: Union[torch.Tensor, int],
+    d: torch.Tensor | int,
     autoregressive: bool,
 ) -> torch.Tensor:
     affected_seq_len, beginning_mask, ending_mask = _get_invalid_locations_mask(
