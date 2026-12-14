@@ -56,6 +56,22 @@ Copyright 2023 The Tensor2Tensor Authors.
 Tensor2Tensor is licensed under the Apache License, Version 2.0.
 See LICENSES/Apache-2.0.txt.
 
+This project also includes software adapted from Longformer:
+https://github.com/allenai/longformer
+
+Source revision:
+caefee668e39cacdece7dd603a0bebf24df6d8ca
+
+Original source files:
+longformer/sliding_chunks.py
+longformer/diagonaled_mm_tvm.py
+
+The adapted code is located in:
+src/adlers/nlp/sliding_window_attention.py
+
+Longformer is licensed under the Apache License, Version 2.0.
+See LICENSES/Apache-2.0.txt.
+
 This project also includes software adapted from fast-transformers:
 https://github.com/idiap/fast-transformers
 
