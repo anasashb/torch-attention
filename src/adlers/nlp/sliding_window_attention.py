@@ -6,8 +6,8 @@
 # This file has been modified for ADLERS.
 # See LICENSES/Apache-2.0.txt and NOTICE.
 
-from typing import Union
 from functools import lru_cache
+from typing import Union
 
 import torch
 import torch.nn.functional as F
