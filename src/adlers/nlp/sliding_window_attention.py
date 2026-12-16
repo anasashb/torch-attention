@@ -111,14 +111,16 @@ def sliding_chunks_matmul_qk(
     query = query.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
     key = key.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
 
-    chunk_q = _chunk(query, w)
-    chunk_k = _chunk(key, w)
+    chunk_query = _chunk(query, w)
+    chunk_key = _chunk(key, w)
 
     # matrix multipication
     # bcxd: bsz*num_heads x chunks x 2w x head_dim
     # bcyd: bsz*num_heads x chunks x 2w x head_dim
     # bcxy: bsz*num_heads x chunks x 2w x 2w
-    chunk_attn = torch.einsum("bcxd,bcyd->bcxy", (chunk_q, chunk_k))  # multiply
+    chunk_attn = torch.einsum(
+        "bcxd,bcyd->bcxy", (chunk_query, chunk_key)
+    )  # multiply
 
     # convert diagonals into columns
     diagonal_chunk_attn = _skew(
@@ -170,20 +172,22 @@ def sliding_chunks_matmul_pv(prob: Tensor, value: Tensor, w: int) -> Tensor:
     value = value.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
 
     # pad seqlen with w at the beginning of the sequence and another w at the end
-    padded_v = F.pad(value, (0, 0, w, w), value=-1)
+    padded_value = F.pad(value, (0, 0, w, w), value=-1)
 
     # chunk padded_v into chunks of size 3w and an overlap of size w
-    chunk_v_size = (bsz * num_heads, chunks_count + 1, 3 * w, head_dim)
-    chunk_v_stride = padded_v.stride()
-    chunk_v_stride = (
-        chunk_v_stride[0],
-        w * chunk_v_stride[1],
-        chunk_v_stride[1],
-        chunk_v_stride[2],
+    chunk_value_size = (bsz * num_heads, chunks_count + 1, 3 * w, head_dim)
+    chunk_value_stride = padded_value.stride()
+    chunk_value_stride = (
+        chunk_value_stride[0],
+        w * chunk_value_stride[1],
+        chunk_value_stride[1],
+        chunk_value_stride[2],
     )
-    chunk_v = padded_v.as_strided(size=chunk_v_size, stride=chunk_v_stride)
+    chunk_value = padded_value.as_strided(
+        size=chunk_value_size, stride=chunk_value_stride
+    )
 
     skewed_prob = _skew2(chunk_prob, padding_value=0)
 
-    context = torch.einsum("bcwd,bcdh->bcwh", (skewed_prob, chunk_v))
+    context = torch.einsum("bcwd,bcdh->bcwh", (skewed_prob, chunk_value))
     return context.view(bsz, num_heads, seqlen, head_dim).transpose(1, 2)
