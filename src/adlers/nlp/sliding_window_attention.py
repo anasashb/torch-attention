@@ -96,23 +96,23 @@ def _chunk(x: Tensor, w: int) -> Tensor:
 
 
 def sliding_chunks_matmul_qk(
-    q: Tensor, k: Tensor, w: int, padding_value: float
+    query: Tensor, key: Tensor, w: int, padding_value: float
 ) -> Tensor:
     """Matrix multiplicatio of query x key tensors using with a sliding window attention pattern.
     This implementation splits the input into overlapping chunks of size 2w (e.g. 512 for pretrained Longformer)
     with an overlap of size w"""
-    bsz, seqlen, num_heads, head_dim = q.size()
+    bsz, seqlen, num_heads, head_dim = query.size()
     assert seqlen % (w * 2) == 0
-    assert q.size() == k.size()
+    assert query.size() == key.size()
 
     chunks_count = seqlen // w - 1
 
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size w * 2
-    q = q.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
-    k = k.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
+    query = query.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
+    key = key.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
 
-    chunk_q = _chunk(q, w)
-    chunk_k = _chunk(k, w)
+    chunk_q = _chunk(query, w)
+    chunk_k = _chunk(key, w)
 
     # matrix multipication
     # bcxd: bsz*num_heads x chunks x 2w x head_dim
@@ -153,12 +153,12 @@ def sliding_chunks_matmul_qk(
     return diagonal_attn
 
 
-def sliding_chunks_matmul_pv(prob: Tensor, v: Tensor, w: int) -> Tensor:
+def sliding_chunks_matmul_pv(prob: Tensor, value: Tensor, w: int) -> Tensor:
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output
     format from sliding_chunks_matmul_qk"""
-    bsz, seqlen, num_heads, head_dim = v.size()
+    bsz, seqlen, num_heads, head_dim = value.size()
     assert seqlen % (w * 2) == 0
-    assert prob.size()[:3] == v.size()[:3]
+    assert prob.size()[:3] == value.size()[:3]
     assert prob.size(3) == 2 * w + 1
     chunks_count = seqlen // w - 1
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size 2w
@@ -167,10 +167,10 @@ def sliding_chunks_matmul_pv(prob: Tensor, v: Tensor, w: int) -> Tensor:
     )
 
     # group bsz and num_heads dimensions into one
-    v = v.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
+    value = value.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
 
     # pad seqlen with w at the beginning of the sequence and another w at the end
-    padded_v = F.pad(v, (0, 0, w, w), value=-1)
+    padded_v = F.pad(value, (0, 0, w, w), value=-1)
 
     # chunk padded_v into chunks of size 3w and an overlap of size w
     chunk_v_size = (bsz * num_heads, chunks_count + 1, 3 * w, head_dim)
