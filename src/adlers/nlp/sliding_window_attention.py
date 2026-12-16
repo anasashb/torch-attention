@@ -26,25 +26,11 @@ def _get_invalid_locations_mask_fixed_dilation(
 
 @lru_cache
 def _get_invalid_locations_mask(
-    w: int, d: Tensor | int, autoregressive: bool, device: torch.device
-) -> tuple[int | Tensor, Tensor, Tensor | None]:
-    if isinstance(d, int):
-        affected_seq_len = w * d
-        mask = _get_invalid_locations_mask_fixed_dilation(
-            affected_seq_len, w, d
-        )
-        mask = mask[None, :, None, :]
-    else:
-        affected_seq_len = w * d.max()
-        head_masks = []
-        d_list = d.cpu().numpy().tolist()
-        for d in d_list:
-            one_head_mask = _get_invalid_locations_mask_fixed_dilation(
-                affected_seq_len, w, d
-            )
-            head_masks.append(one_head_mask)
-        mask = torch.stack(head_masks, dim=-2)
-        mask = mask[None, :, :, :]
+    w: int, d: int, autoregressive: bool, device: torch.device
+) -> tuple[int, Tensor, Tensor | None]:
+    affected_seq_len = w * d
+    mask = _get_invalid_locations_mask_fixed_dilation(affected_seq_len, w, d)
+    mask = mask[None, :, None, :]
 
     ending_mask = (
         None if autoregressive else mask.flip(dims=(1, 3)).bool().to(device)
@@ -55,7 +41,7 @@ def _get_invalid_locations_mask(
 def mask_invalid_locations(
     input_tensor: Tensor,
     w: int,
-    d: Tensor | int,
+    d: int,
     autoregressive: bool,
 ) -> None:
     affected_seq_len, beginning_mask, ending_mask = _get_invalid_locations_mask(
