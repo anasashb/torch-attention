@@ -1,0 +1,66 @@
+import torch
+import torch.nn.functional as F
+
+from adlers.nlp.sliding_window_attention import (
+    sliding_chunks_matmul_pv,
+    sliding_chunks_matmul_qk,
+)
+from tests._typing import MakeQKV
+
+
+def test_swa_matches_pinned_longformer_behavior(make_qkv: MakeQKV) -> None:
+    """Checks the pinned Longformer sliding chunks attention output."""
+    query, key, value = make_qkv(
+        batch_size=1,
+        num_heads=2,
+        num_queries=8,
+        num_keys=8,
+        head_dim=3,
+    )
+    query = query.transpose(dim0=1, dim1=2)
+    key = key.transpose(dim0=1, dim1=2)
+    value = value.transpose(dim0=1, dim1=2)
+
+    score = sliding_chunks_matmul_qk(q=query, k=key, w=2, padding_value=0)
+    weight = F.softmax(input=score, dim=-1)
+    output = sliding_chunks_matmul_pv(prob=weight, v=value, w=2)
+
+    expected_output = torch.tensor(
+        [
+            [
+                [
+                    [-0.14958024, -0.14842691, -0.49519998],
+                    [0.86242169, 0.34295553, 0.09092215],
+                ],
+                [
+                    [0.03687577, -1.10243022, -0.35596138],
+                    [1.53854084, -0.35874131, -1.13997519],
+                ],
+                [
+                    [-0.06405746, 0.27358559, -0.36006245],
+                    [-0.33986691, -0.22990745, 0.55750525],
+                ],
+                [
+                    [0.06107377, -0.96066588, -0.45097527],
+                    [0.75872564, -0.37808764, -0.41308543],
+                ],
+                [
+                    [-0.23067757, -0.91814739, -0.82182682],
+                    [0.08634844, -0.74358070, 0.02297047],
+                ],
+                [
+                    [1.01584709, -1.24184835, -0.31225911],
+                    [-0.38133076, -0.21969093, 0.50585788],
+                ],
+                [
+                    [0.06334949, 0.50209713, -0.42816150],
+                    [-0.47680846, -0.85351694, 0.24253544],
+                ],
+                [
+                    [1.02801538, 2.02326107, -0.84231848],
+                    [0.14654495, 0.69626999, -0.09117485],
+                ],
+            ]
+        ]
+    )
+    torch.testing.assert_close(actual=output, expected=expected_output)
