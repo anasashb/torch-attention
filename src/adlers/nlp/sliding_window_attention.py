@@ -26,7 +26,7 @@ def _get_invalid_locations_mask_fixed_dilation(
 
 @lru_cache
 def _get_invalid_locations_mask(
-    w: int, d: torch.Tensor | int, autoregressive: bool, device: str
+    w: int, d: Tensor | int, autoregressive: bool, device: torch.device
 ) -> tuple[int | Tensor, Tensor, Tensor | None]:
     if isinstance(d, int):
         affected_seq_len = w * d
@@ -53,9 +53,9 @@ def _get_invalid_locations_mask(
 
 
 def mask_invalid_locations(
-    input_tensor: torch.Tensor,
+    input_tensor: Tensor,
     w: int,
-    d: torch.Tensor | int,
+    d: Tensor | int,
     autoregressive: bool,
 ) -> None:
     affected_seq_len, beginning_mask, ending_mask = _get_invalid_locations_mask(
@@ -71,7 +71,9 @@ def mask_invalid_locations(
         ending_input.masked_fill_(ending_mask, -float("inf"))
 
 
-def _skew(x, direction, padding_value) -> Tensor:
+def _skew(
+    x: Tensor, direction: tuple[int, int, int, int], padding_value: float
+) -> Tensor:
     """Convert diagonals into columns (or columns into diagonals depending on `direction`"""
     x_padded = F.pad(x, direction, value=padding_value)
     x_padded = x_padded.view(
@@ -80,7 +82,7 @@ def _skew(x, direction, padding_value) -> Tensor:
     return x_padded
 
 
-def _skew2(x, padding_value) -> Tensor:
+def _skew2(x: Tensor, padding_value: float) -> Tensor:
     """shift every row 1 step to right converting columns into diagonals"""
     # X = B x C x M x L
     B, C, M, L = x.size()
@@ -92,7 +94,7 @@ def _skew2(x, padding_value) -> Tensor:
     return x
 
 
-def _chunk(x, w) -> Tensor:
+def _chunk(x: Tensor, w: int) -> Tensor:
     """convert into overlapping chunkings. Chunk size = 2w, overlap size = w"""
 
     # non-overlapping chunks of size = 2w
@@ -108,7 +110,7 @@ def _chunk(x, w) -> Tensor:
 
 
 def sliding_chunks_matmul_qk(
-    q: torch.Tensor, k: torch.Tensor, w: int, padding_value: float
+    q: Tensor, k: Tensor, w: int, padding_value: float
 ) -> Tensor:
     """Matrix multiplicatio of query x key tensors using with a sliding window attention pattern.
     This implementation splits the input into overlapping chunks of size 2w (e.g. 512 for pretrained Longformer)
@@ -165,9 +167,7 @@ def sliding_chunks_matmul_qk(
     return diagonal_attn
 
 
-def sliding_chunks_matmul_pv(
-    prob: torch.Tensor, v: torch.Tensor, w: int
-) -> Tensor:
+def sliding_chunks_matmul_pv(prob: Tensor, v: Tensor, w: int) -> Tensor:
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output
     format from sliding_chunks_matmul_qk"""
     bsz, seqlen, num_heads, head_dim = v.size()
