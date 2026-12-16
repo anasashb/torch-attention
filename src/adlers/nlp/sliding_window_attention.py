@@ -65,7 +65,7 @@ def mask_invalid_locations(
     beginning_input = input_tensor[:, :affected_seq_len, :, : w + 1]
     beginning_mask = beginning_mask[:, :seq_len].expand(beginning_input.size())
     beginning_input.masked_fill_(beginning_mask, -float("inf"))
-    if not autoregressive:
+    if not autoregressive and ending_mask is not None:
         ending_input = input_tensor[:, -affected_seq_len:, :, -(w + 1) :]
         ending_mask = ending_mask[:, -seq_len:].expand(ending_input.size())
         ending_input.masked_fill_(ending_mask, -float("inf"))
