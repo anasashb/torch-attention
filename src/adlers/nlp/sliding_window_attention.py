@@ -118,13 +118,13 @@ def sliding_chunks_matmul_qk(
     # bcxd: bsz*num_heads x chunks x 2w x head_dim
     # bcyd: bsz*num_heads x chunks x 2w x head_dim
     # bcxy: bsz*num_heads x chunks x 2w x 2w
-    chunk_attn = torch.einsum(
+    chunk_scores = torch.einsum(
         "bcxd,bcyd->bcxy", (chunk_query, chunk_key)
     )  # multiply
 
     # convert diagonals into columns
-    diagonal_chunk_attn = _skew(
-        chunk_attn, direction=(0, 0, 0, 1), padding_value=padding_value
+    diagonal_chunk_scores = _skew(
+        chunk_scores, direction=(0, 0, 0, 1), padding_value=padding_value
     )
 
     # allocate space for the overall attention matrix where the chunks are compined. The last dimension
@@ -132,39 +132,43 @@ def sliding_chunks_matmul_qk(
     # w previous words). The following column is attention score from each word to itself, then
     # followed by w columns for the upper triangle.
 
-    diagonal_attn = diagonal_chunk_attn.new_empty(
+    diagonal_scores = diagonal_chunk_scores.new_empty(
         (bsz * num_heads, chunks_count + 1, w, w * 2 + 1)
     )
 
     # copy parts from diagonal_chunk_attn into the compined matrix of attentions
     # - copying the main diagonal and the upper triangle
-    diagonal_attn[:, :-1, :, w:] = diagonal_chunk_attn[:, :, :w, : w + 1]
-    diagonal_attn[:, -1, :, w:] = diagonal_chunk_attn[:, -1, w:, : w + 1]
+    diagonal_scores[:, :-1, :, w:] = diagonal_chunk_scores[:, :, :w, : w + 1]
+    diagonal_scores[:, -1, :, w:] = diagonal_chunk_scores[:, -1, w:, : w + 1]
     # - copying the lower triangle
-    diagonal_attn[:, 1:, :, :w] = diagonal_chunk_attn[
+    diagonal_scores[:, 1:, :, :w] = diagonal_chunk_scores[
         :, :, -(w + 1) : -1, w + 1 :
     ]
-    diagonal_attn[:, 0, 1:w, 1:w] = diagonal_chunk_attn[:, 0, : w - 1, 1 - w :]
+    diagonal_scores[:, 0, 1:w, 1:w] = diagonal_chunk_scores[
+        :, 0, : w - 1, 1 - w :
+    ]
 
     # separate bsz and num_heads dimensions again
-    diagonal_attn = diagonal_attn.view(
+    diagonal_scores = diagonal_scores.view(
         bsz, num_heads, seqlen, 2 * w + 1
     ).transpose(2, 1)
 
-    mask_invalid_locations(diagonal_attn, w, 1, False)
-    return diagonal_attn
+    mask_invalid_locations(diagonal_scores, w, 1, False)
+    return diagonal_scores
 
 
-def sliding_chunks_matmul_pv(prob: Tensor, value: Tensor, w: int) -> Tensor:
+def sliding_chunks_matmul_pv(
+    attn_weights: Tensor, value: Tensor, w: int
+) -> Tensor:
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output
     format from sliding_chunks_matmul_qk"""
     bsz, seqlen, num_heads, head_dim = value.size()
     assert seqlen % (w * 2) == 0
-    assert prob.size()[:3] == value.size()[:3]
-    assert prob.size(3) == 2 * w + 1
+    assert attn_weights.size()[:3] == value.size()[:3]
+    assert attn_weights.size(3) == 2 * w + 1
     chunks_count = seqlen // w - 1
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size 2w
-    chunk_prob = prob.transpose(1, 2).reshape(
+    chunk_attn_weights = attn_weights.transpose(1, 2).reshape(
         bsz * num_heads, seqlen // w, w, 2 * w + 1
     )
 
@@ -187,7 +191,9 @@ def sliding_chunks_matmul_pv(prob: Tensor, value: Tensor, w: int) -> Tensor:
         size=chunk_value_size, stride=chunk_value_stride
     )
 
-    skewed_prob = _skew2(chunk_prob, padding_value=0)
+    skewed_attn_weights = _skew2(chunk_attn_weights, padding_value=0)
 
-    context = torch.einsum("bcwd,bcdh->bcwh", (skewed_prob, chunk_value))
+    context = torch.einsum(
+        "bcwd,bcdh->bcwh", (skewed_attn_weights, chunk_value)
+    )
     return context.view(bsz, num_heads, seqlen, head_dim).transpose(1, 2)
