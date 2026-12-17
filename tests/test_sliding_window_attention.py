@@ -23,7 +23,7 @@ def test_swa_matches_pinned_longformer_behavior(make_qkv: MakeQKV) -> None:
 
     score = sliding_chunks_matmul_qk(query=query, key=key, w=2, padding_value=0)
     weight = F.softmax(input=score, dim=-1)
-    output = sliding_chunks_matmul_pv(prob=weight, value=value, w=2)
+    output = sliding_chunks_matmul_pv(attn_weights=weight, value=value, w=2)
 
     expected_output = torch.tensor(
         [
