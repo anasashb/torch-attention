@@ -30,10 +30,10 @@ def _get_invalid_locations_mask(
 ) -> tuple[int, Tensor, Tensor | None]:
     affected_seq_len = w * d
     mask = _get_invalid_locations_mask_fixed_dilation(affected_seq_len, w, d)
-    mask = mask[None, :, None, :]
+    mask = mask[None, None, :, :]
 
     ending_mask = (
-        None if autoregressive else mask.flip(dims=(1, 3)).bool().to(device)
+        None if autoregressive else mask.flip(dims=(2, 3)).bool().to(device)
     )
     return affected_seq_len, mask.bool().to(device), ending_mask
 
@@ -47,13 +47,15 @@ def mask_invalid_locations(
     affected_seq_len, beginning_mask, ending_mask = _get_invalid_locations_mask(
         w, d, autoregressive, input_tensor.device
     )
-    seq_len = input_tensor.size(1)
-    beginning_input = input_tensor[:, :affected_seq_len, :, : w + 1]
-    beginning_mask = beginning_mask[:, :seq_len].expand(beginning_input.size())
+    seq_len = input_tensor.size(2)
+    beginning_input = input_tensor[:, :, :affected_seq_len, : w + 1]
+    beginning_mask = beginning_mask[:, :, :seq_len].expand(
+        beginning_input.size()
+    )
     beginning_input.masked_fill_(beginning_mask, -float("inf"))
     if not autoregressive and ending_mask is not None:
-        ending_input = input_tensor[:, -affected_seq_len:, :, -(w + 1) :]
-        ending_mask = ending_mask[:, -seq_len:].expand(ending_input.size())
+        ending_input = input_tensor[:, :, -affected_seq_len:, -(w + 1) :]
+        ending_mask = ending_mask[:, :, -seq_len:].expand(ending_input.size())
         ending_input.masked_fill_(ending_mask, -float("inf"))
 
 
@@ -101,15 +103,15 @@ def sliding_chunks_matmul_qk(
     """Matrix multiplicatio of query x key tensors using with a sliding window attention pattern.
     This implementation splits the input into overlapping chunks of size 2w (e.g. 512 for pretrained Longformer)
     with an overlap of size w"""
-    bsz, seqlen, num_heads, head_dim = query.size()
+    bsz, num_heads, seqlen, head_dim = query.size()
     assert seqlen % (w * 2) == 0
     assert query.size() == key.size()
 
     chunks_count = seqlen // w - 1
 
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size w * 2
-    query = query.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
-    key = key.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
+    query = query.reshape(bsz * num_heads, seqlen, head_dim)
+    key = key.reshape(bsz * num_heads, seqlen, head_dim)
 
     chunk_query = _chunk(query, w)
     chunk_key = _chunk(key, w)
@@ -149,9 +151,7 @@ def sliding_chunks_matmul_qk(
     ]
 
     # separate bsz and num_heads dimensions again
-    diagonal_scores = diagonal_scores.view(
-        bsz, num_heads, seqlen, 2 * w + 1
-    ).transpose(2, 1)
+    diagonal_scores = diagonal_scores.view(bsz, num_heads, seqlen, 2 * w + 1)
 
     mask_invalid_locations(diagonal_scores, w, 1, False)
     return diagonal_scores
@@ -162,18 +162,18 @@ def sliding_chunks_matmul_pv(
 ) -> Tensor:
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output
     format from sliding_chunks_matmul_qk"""
-    bsz, seqlen, num_heads, head_dim = value.size()
+    bsz, num_heads, seqlen, head_dim = value.size()
     assert seqlen % (w * 2) == 0
     assert attn_weights.size()[:3] == value.size()[:3]
     assert attn_weights.size(3) == 2 * w + 1
     chunks_count = seqlen // w - 1
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size 2w
-    chunk_attn_weights = attn_weights.transpose(1, 2).reshape(
+    chunk_attn_weights = attn_weights.reshape(
         bsz * num_heads, seqlen // w, w, 2 * w + 1
     )
 
     # group bsz and num_heads dimensions into one
-    value = value.transpose(1, 2).reshape(bsz * num_heads, seqlen, head_dim)
+    value = value.reshape(bsz * num_heads, seqlen, head_dim)
 
     # pad seqlen with w at the beginning of the sequence and another w at the end
     padded_value = F.pad(value, (0, 0, w, w), value=-1)
@@ -196,4 +196,4 @@ def sliding_chunks_matmul_pv(
     context = torch.einsum(
         "bcwd,bcdh->bcwh", (skewed_attn_weights, chunk_value)
     )
-    return context.view(bsz, num_heads, seqlen, head_dim).transpose(1, 2)
+    return context.view(bsz, num_heads, seqlen, head_dim)
