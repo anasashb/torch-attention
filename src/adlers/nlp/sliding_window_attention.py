@@ -103,15 +103,16 @@ def _sliding_chunks_matmul_qk(
     """Matrix multiplicatio of query x key tensors using with a sliding window attention pattern.
     This implementation splits the input into overlapping chunks of size 2w (e.g. 512 for pretrained Longformer)
     with an overlap of size w"""
-    bsz, num_heads, seqlen, head_dim = query.size()
-    assert seqlen % (w * 2) == 0
+    batch_size, num_heads, num_queries, head_dim = query.shape
+    _, _, num_keys, _ = key.shape
+    assert num_queries % (w * 2) == 0
     assert query.size() == key.size()
 
-    chunks_count = seqlen // w - 1
+    chunks_count = num_queries // w - 1
 
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size w * 2
-    query = query.reshape(bsz * num_heads, seqlen, head_dim)
-    key = key.reshape(bsz * num_heads, seqlen, head_dim)
+    query = query.reshape(batch_size * num_heads, num_queries, head_dim)
+    key = key.reshape(batch_size * num_heads, num_keys, head_dim)
 
     chunk_query = _chunk(query, w)
     chunk_key = _chunk(key, w)
@@ -135,7 +136,7 @@ def _sliding_chunks_matmul_qk(
     # followed by w columns for the upper triangle.
 
     diagonal_scores = diagonal_chunk_scores.new_empty(
-        (bsz * num_heads, chunks_count + 1, w, w * 2 + 1)
+        (batch_size * num_heads, chunks_count + 1, w, w * 2 + 1)
     )
 
     # copy parts from diagonal_chunk_attn into the compined matrix of attentions
@@ -151,7 +152,9 @@ def _sliding_chunks_matmul_qk(
     ]
 
     # separate bsz and num_heads dimensions again
-    diagonal_scores = diagonal_scores.view(bsz, num_heads, seqlen, 2 * w + 1)
+    diagonal_scores = diagonal_scores.view(
+        batch_size, num_heads, num_queries, 2 * w + 1
+    )
 
     _mask_invalid_locations(diagonal_scores, w, 1, False)
     return diagonal_scores
@@ -162,24 +165,29 @@ def _sliding_chunks_matmul_pv(
 ) -> Tensor:
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output
     format from sliding_chunks_matmul_qk"""
-    bsz, num_heads, seqlen, head_dim = value.size()
-    assert seqlen % (w * 2) == 0
+    batch_size, num_heads, num_values, head_dim = value.shape
+    assert num_values % (w * 2) == 0
     assert attn_weights.size()[:3] == value.size()[:3]
     assert attn_weights.size(3) == 2 * w + 1
-    chunks_count = seqlen // w - 1
+    chunks_count = num_values // w - 1
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size 2w
     chunk_attn_weights = attn_weights.reshape(
-        bsz * num_heads, seqlen // w, w, 2 * w + 1
+        batch_size * num_heads, num_values // w, w, 2 * w + 1
     )
 
     # group bsz and num_heads dimensions into one
-    value = value.reshape(bsz * num_heads, seqlen, head_dim)
+    value = value.reshape(batch_size * num_heads, num_values, head_dim)
 
     # pad seqlen with w at the beginning of the sequence and another w at the end
     padded_value = F.pad(value, (0, 0, w, w), value=-1)
 
     # chunk padded_v into chunks of size 3w and an overlap of size w
-    chunk_value_size = (bsz * num_heads, chunks_count + 1, 3 * w, head_dim)
+    chunk_value_size = (
+        batch_size * num_heads,
+        chunks_count + 1,
+        3 * w,
+        head_dim,
+    )
     chunk_value_stride = padded_value.stride()
     chunk_value_stride = (
         chunk_value_stride[0],
@@ -196,4 +204,4 @@ def _sliding_chunks_matmul_pv(
     context = torch.einsum(
         "bcwd,bcdh->bcwh", (skewed_attn_weights, chunk_value)
     )
-    return context.view(bsz, num_heads, seqlen, head_dim)
+    return context.view(batch_size, num_heads, num_values, head_dim)
