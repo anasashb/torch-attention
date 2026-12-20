@@ -17,9 +17,6 @@ def test_swa_matches_pinned_longformer_behavior(make_qkv: MakeQKV) -> None:
         num_keys=8,
         head_dim=3,
     )
-    query = query.transpose(dim0=1, dim1=2)
-    key = key.transpose(dim0=1, dim1=2)
-    value = value.transpose(dim0=1, dim1=2)
 
     score = sliding_chunks_matmul_qk(query=query, key=key, w=2, padding_value=0)
     weight = F.softmax(input=score, dim=-1)
@@ -63,4 +60,5 @@ def test_swa_matches_pinned_longformer_behavior(make_qkv: MakeQKV) -> None:
             ]
         ]
     )
+    expected_output = expected_output.transpose(dim0=1, dim1=2)
     torch.testing.assert_close(actual=output, expected=expected_output)
