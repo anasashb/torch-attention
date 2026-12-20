@@ -38,7 +38,7 @@ def _get_invalid_locations_mask(
     return affected_seq_len, mask.bool().to(device), ending_mask
 
 
-def mask_invalid_locations(
+def _mask_invalid_locations(
     input_tensor: Tensor,
     w: int,
     d: int,
@@ -97,7 +97,7 @@ def _chunk(x: Tensor, w: int) -> Tensor:
     return x.as_strided(size=chunk_size, stride=chunk_stride)
 
 
-def sliding_chunks_matmul_qk(
+def _sliding_chunks_matmul_qk(
     query: Tensor, key: Tensor, w: int, padding_value: float
 ) -> Tensor:
     """Matrix multiplicatio of query x key tensors using with a sliding window attention pattern.
@@ -153,11 +153,11 @@ def sliding_chunks_matmul_qk(
     # separate bsz and num_heads dimensions again
     diagonal_scores = diagonal_scores.view(bsz, num_heads, seqlen, 2 * w + 1)
 
-    mask_invalid_locations(diagonal_scores, w, 1, False)
+    _mask_invalid_locations(diagonal_scores, w, 1, False)
     return diagonal_scores
 
 
-def sliding_chunks_matmul_pv(
+def _sliding_chunks_matmul_pv(
     attn_weights: Tensor, value: Tensor, w: int
 ) -> Tensor:
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output

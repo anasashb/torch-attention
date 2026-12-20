@@ -2,8 +2,8 @@ import torch
 import torch.nn.functional as F
 
 from adlers.nlp.sliding_window_attention import (
-    sliding_chunks_matmul_pv,
-    sliding_chunks_matmul_qk,
+    _sliding_chunks_matmul_pv,
+    _sliding_chunks_matmul_qk,
 )
 from tests._typing import MakeQKV
 
@@ -18,9 +18,11 @@ def test_swa_matches_pinned_longformer_behavior(make_qkv: MakeQKV) -> None:
         head_dim=3,
     )
 
-    score = sliding_chunks_matmul_qk(query=query, key=key, w=2, padding_value=0)
+    score = _sliding_chunks_matmul_qk(
+        query=query, key=key, w=2, padding_value=0
+    )
     weight = F.softmax(input=score, dim=-1)
-    output = sliding_chunks_matmul_pv(attn_weights=weight, value=value, w=2)
+    output = _sliding_chunks_matmul_pv(attn_weights=weight, value=value, w=2)
 
     expected_output = torch.tensor(
         [
