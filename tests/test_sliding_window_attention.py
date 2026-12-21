@@ -1,7 +1,10 @@
+import math
+
 import torch
 import torch.nn.functional as F
 
 from adlers.nlp.sliding_window_attention import (
+    SlidingWindowAttention,
     _sliding_chunks_matmul_pv,
     _sliding_chunks_matmul_qk,
 )
@@ -64,3 +67,22 @@ def test_swa_matches_pinned_longformer_behavior(make_qkv: MakeQKV) -> None:
     )
     expected_output = expected_output.transpose(dim0=1, dim1=2)
     torch.testing.assert_close(actual=output, expected=expected_output)
+
+
+def test_swa_class_matches_functions_on_scaled_query(make_qkv: MakeQKV) -> None:
+    """Checks SlidingWindowAttention against its functions on a scaled query."""
+    window_size = 2
+    query, key, value = make_qkv(num_queries=8, num_keys=8)
+    attention = SlidingWindowAttention(window_size=window_size)
+
+    output = attention(query=query, key=key, value=value)
+
+    scaled_query = query / math.sqrt(query.shape[-1])
+    scores = _sliding_chunks_matmul_qk(
+        query=scaled_query, key=key, w=window_size, padding_value=0
+    )
+    attn_weights = F.softmax(input=scores, dim=-1)
+    expected = _sliding_chunks_matmul_pv(
+        attn_weights=attn_weights, value=value, w=window_size
+    )
+    torch.testing.assert_close(actual=output, expected=expected)
