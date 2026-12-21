@@ -19,16 +19,18 @@ def _get_invalid_locations_mask(
 ) -> tuple[Tensor, Tensor | None]:
     diagonals_list = []
     for j in range(-w, 1):
-        diagonal_mask = torch.zeros(w, device="cpu", dtype=torch.uint8)
+        diagonal_mask = torch.zeros(size=(w,), device="cpu", dtype=torch.uint8)
         diagonal_mask[:-j] = 1
         diagonals_list.append(diagonal_mask)
-    mask = torch.stack(diagonals_list, dim=-1)
+    mask = torch.stack(tensors=diagonals_list, dim=-1)
     mask = mask[None, None, :, :]
 
     ending_mask = (
-        None if autoregressive else mask.flip(dims=(2, 3)).bool().to(device)
+        None
+        if autoregressive
+        else mask.flip(dims=(2, 3)).bool().to(device=device)
     )
-    return mask.bool().to(device), ending_mask
+    return mask.bool().to(device=device), ending_mask
 
 
 def _mask_invalid_locations(
@@ -37,27 +39,33 @@ def _mask_invalid_locations(
     autoregressive: bool,
 ) -> None:
     beginning_mask, ending_mask = _get_invalid_locations_mask(
-        w, autoregressive, input_tensor.device
+        w=w, autoregressive=autoregressive, device=input_tensor.device
     )
-    seq_len = input_tensor.size(2)
+    seq_len = input_tensor.size(dim=2)
     beginning_input = input_tensor[:, :, :w, : w + 1]
     beginning_mask = beginning_mask[:, :, :seq_len].expand(
-        beginning_input.size()
+        size=beginning_input.size()
     )
-    beginning_input.masked_fill_(beginning_mask, -float("inf"))
+    beginning_input.masked_fill_(mask=beginning_mask, value=-float("inf"))
     if not autoregressive and ending_mask is not None:
         ending_input = input_tensor[:, :, -w:, -(w + 1) :]
-        ending_mask = ending_mask[:, :, -seq_len:].expand(ending_input.size())
-        ending_input.masked_fill_(ending_mask, -float("inf"))
+        ending_mask = ending_mask[:, :, -seq_len:].expand(
+            size=ending_input.size()
+        )
+        ending_input.masked_fill_(mask=ending_mask, value=-float("inf"))
 
 
 def _skew(
     x: Tensor, direction: tuple[int, int, int, int], padding_value: float
 ) -> Tensor:
     """Convert diagonals into columns (or columns into diagonals depending on `direction`"""
-    x_padded = F.pad(x, direction, value=padding_value)
+    x_padded = F.pad(input=x, pad=direction, value=padding_value)
     x_padded = x_padded.view(
-        *x_padded.size()[:-2], x_padded.size(-1), x_padded.size(-2)
+        size=(
+            *x_padded.size()[:-2],
+            x_padded.size(dim=-1),
+            x_padded.size(dim=-2),
+        )
     )
     return x_padded
 
@@ -66,10 +74,12 @@ def _skew2(x: Tensor, padding_value: float) -> Tensor:
     """shift every row 1 step to right converting columns into diagonals"""
     # X = B x C x M x L
     B, C, M, L = x.size()
-    x = F.pad(x, (0, M + 1), value=padding_value)  # B x C x M x (L+M+1)
-    x = x.view(B, C, -1)  # B x C x ML+MM+M
+    x = F.pad(
+        input=x, pad=(0, M + 1), value=padding_value
+    )  # B x C x M x (L+M+1)
+    x = x.view(size=(B, C, -1))  # B x C x ML+MM+M
     x = x[:, :, :-M]  # B x C x ML+MM
-    x = x.view(B, C, M, M + L)  # B x C, M x L+M
+    x = x.view(size=(B, C, M, M + L))  # B x C, M x L+M
     x = x[:, :, :, :-1]
     return x
 
@@ -78,7 +88,9 @@ def _chunk(x: Tensor, w: int) -> Tensor:
     """convert into overlapping chunkings. Chunk size = 2w, overlap size = w"""
 
     # non-overlapping chunks of size = 2w
-    x = x.view(x.size(0), x.size(1) // (w * 2), w * 2, x.size(2))
+    x = x.view(
+        size=(x.size(dim=0), x.size(dim=1) // (w * 2), w * 2, x.size(dim=2))
+    )
 
     # use `as_strided` to make the chunks overlap with an overlap size = w
     chunk_size = list(x.size())
@@ -103,11 +115,11 @@ def _sliding_chunks_matmul_qk(
     chunks_count = num_queries // w - 1
 
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size w * 2
-    query = query.reshape(batch_size * num_heads, num_queries, head_dim)
-    key = key.reshape(batch_size * num_heads, num_keys, head_dim)
+    query = query.reshape(shape=(batch_size * num_heads, num_queries, head_dim))
+    key = key.reshape(shape=(batch_size * num_heads, num_keys, head_dim))
 
-    chunk_query = _chunk(query, w)
-    chunk_key = _chunk(key, w)
+    chunk_query = _chunk(x=query, w=w)
+    chunk_key = _chunk(x=key, w=w)
 
     # matrix multipication
     # bcxd: bsz*num_heads x chunks x 2w x head_dim
@@ -119,7 +131,7 @@ def _sliding_chunks_matmul_qk(
 
     # convert diagonals into columns
     diagonal_chunk_scores = _skew(
-        chunk_scores, direction=(0, 0, 0, 1), padding_value=padding_value
+        x=chunk_scores, direction=(0, 0, 0, 1), padding_value=padding_value
     )
 
     # allocate space for the overall attention matrix where the chunks are compined. The last dimension
@@ -128,7 +140,7 @@ def _sliding_chunks_matmul_qk(
     # followed by w columns for the upper triangle.
 
     diagonal_scores = diagonal_chunk_scores.new_empty(
-        (batch_size * num_heads, chunks_count + 1, w, w * 2 + 1)
+        size=(batch_size * num_heads, chunks_count + 1, w, w * 2 + 1)
     )
 
     # copy parts from diagonal_chunk_attn into the compined matrix of attentions
@@ -145,10 +157,12 @@ def _sliding_chunks_matmul_qk(
 
     # separate bsz and num_heads dimensions again
     diagonal_scores = diagonal_scores.view(
-        batch_size, num_heads, num_queries, 2 * w + 1
+        size=(batch_size, num_heads, num_queries, 2 * w + 1)
     )
 
-    _mask_invalid_locations(diagonal_scores, w, False)
+    _mask_invalid_locations(
+        input_tensor=diagonal_scores, w=w, autoregressive=False
+    )
     return diagonal_scores
 
 
@@ -164,14 +178,14 @@ def _sliding_chunks_matmul_pv(
     chunks_count = num_values // w - 1
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size 2w
     chunk_attn_weights = attn_weights.reshape(
-        batch_size * num_heads, num_values // w, w, 2 * w + 1
+        shape=(batch_size * num_heads, num_values // w, w, 2 * w + 1)
     )
 
     # group bsz and num_heads dimensions into one
-    value = value.reshape(batch_size * num_heads, num_values, head_dim)
+    value = value.reshape(shape=(batch_size * num_heads, num_values, head_dim))
 
     # pad seqlen with w at the beginning of the sequence and another w at the end
-    padded_value = F.pad(value, (0, 0, w, w), value=-1)
+    padded_value = F.pad(input=value, pad=(0, 0, w, w), value=-1)
 
     # chunk padded_v into chunks of size 3w and an overlap of size w
     chunk_value_size = (
@@ -191,9 +205,9 @@ def _sliding_chunks_matmul_pv(
         size=chunk_value_size, stride=chunk_value_stride
     )
 
-    skewed_attn_weights = _skew2(chunk_attn_weights, padding_value=0)
+    skewed_attn_weights = _skew2(x=chunk_attn_weights, padding_value=0)
 
     context = torch.einsum(
         "bcwd,bcdh->bcwh", (skewed_attn_weights, chunk_value)
     )
-    return context.view(batch_size, num_heads, num_values, head_dim)
+    return context.view(size=(batch_size, num_heads, num_values, head_dim))
