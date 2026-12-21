@@ -13,48 +13,40 @@ import torch.nn.functional as F
 from torch import Tensor
 
 
-def _get_invalid_locations_mask_fixed_dilation(
-    seq_len: int, w: int, d: int
-) -> Tensor:
-    diagonals_list = []
-    for j in range(-d * w, d, d):
-        diagonal_mask = torch.zeros(seq_len, device="cpu", dtype=torch.uint8)
-        diagonal_mask[:-j] = 1
-        diagonals_list.append(diagonal_mask)
-    return torch.stack(diagonals_list, dim=-1)
-
-
 @lru_cache
 def _get_invalid_locations_mask(
-    w: int, d: int, autoregressive: bool, device: torch.device
-) -> tuple[int, Tensor, Tensor | None]:
-    affected_seq_len = w * d
-    mask = _get_invalid_locations_mask_fixed_dilation(affected_seq_len, w, d)
+    w: int, autoregressive: bool, device: torch.device
+) -> tuple[Tensor, Tensor | None]:
+    diagonals_list = []
+    for j in range(-w, 1):
+        diagonal_mask = torch.zeros(w, device="cpu", dtype=torch.uint8)
+        diagonal_mask[:-j] = 1
+        diagonals_list.append(diagonal_mask)
+    mask = torch.stack(diagonals_list, dim=-1)
     mask = mask[None, None, :, :]
 
     ending_mask = (
         None if autoregressive else mask.flip(dims=(2, 3)).bool().to(device)
     )
-    return affected_seq_len, mask.bool().to(device), ending_mask
+    return mask.bool().to(device), ending_mask
 
 
 def _mask_invalid_locations(
     input_tensor: Tensor,
     w: int,
-    d: int,
     autoregressive: bool,
 ) -> None:
-    affected_seq_len, beginning_mask, ending_mask = _get_invalid_locations_mask(
-        w, d, autoregressive, input_tensor.device
+    beginning_mask, ending_mask = _get_invalid_locations_mask(
+        w, autoregressive, input_tensor.device
     )
     seq_len = input_tensor.size(2)
-    beginning_input = input_tensor[:, :, :affected_seq_len, : w + 1]
+    beginning_input = input_tensor[:, :, :w, : w + 1]
     beginning_mask = beginning_mask[:, :, :seq_len].expand(
         beginning_input.size()
     )
     beginning_input.masked_fill_(beginning_mask, -float("inf"))
     if not autoregressive and ending_mask is not None:
-        ending_input = input_tensor[:, :, -affected_seq_len:, -(w + 1) :]
+        ending_input = input_tensor[:, :, -w:, -(w + 1) :]
         ending_mask = ending_mask[:, :, -seq_len:].expand(ending_input.size())
         ending_input.masked_fill_(ending_mask, -float("inf"))
 
@@ -156,7 +148,7 @@ def _sliding_chunks_matmul_qk(
         batch_size, num_heads, num_queries, 2 * w + 1
     )
 
-    _mask_invalid_locations(diagonal_scores, w, 1, False)
+    _mask_invalid_locations(diagonal_scores, w, False)
     return diagonal_scores
 
 
