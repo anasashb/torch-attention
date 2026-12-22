@@ -127,3 +127,20 @@ def test_swa_matches_banded_sdpa(
 
     torch.testing.assert_close(actual=output, expected=expected)
     torch.testing.assert_close(actual=gradients, expected=expected_gradients)
+
+
+def test_swa_rejects_mismatched_query_and_key_lengths(
+    make_qkv: MakeQKV,
+) -> None:
+    """Checks that SlidingWindowAttention rejects mismatched lengths."""
+    query, key, value = make_qkv(num_queries=12, num_keys=8)
+    attention = SlidingWindowAttention(window_size=2)
+
+    with pytest.raises(ValueError) as error:
+        attention(query=query, key=key, value=value)
+
+    assert str(error.value) == (
+        "Sliding window attention requires matching query and key sequence "
+        "lengths; got query length 12 and key length 8. Use the same "
+        "sequence length for both tensors."
+    )
