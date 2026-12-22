@@ -354,7 +354,14 @@ class SlidingWindowAttention(AttentionBase):
             num_queries=num_queries,
             w=self.window_size,
         )
+        fully_masked_rows = torch.isneginf(input=scores).all(
+            dim=-1, keepdim=True
+        )
+        scores = scores.masked_fill(mask=fully_masked_rows, value=0.0)
         attn_weights = F.softmax(input=scores, dim=-1)
+        attn_weights = attn_weights.masked_fill(
+            mask=fully_masked_rows, value=0.0
+        )
         output = _sliding_chunks_matmul_pv(
             attn_weights=attn_weights, value=value, w=self.window_size
         )
