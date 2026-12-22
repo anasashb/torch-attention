@@ -154,3 +154,29 @@ def test_swa_rejects_invalid_window_size() -> None:
     assert str(error.value) == (
         "SlidingWindowAttention window_size must be greater than 0; got 0."
     )
+
+
+@pytest.mark.parametrize(
+    argnames="attn_mask_shape",
+    argvalues=[
+        pytest.param((8, 8), id="2d-pairwise"),
+        pytest.param((4, 8, 8), id="3d-pairwise"),
+        pytest.param((4, 1, 8, 8), id="4d-pairwise"),
+    ],
+)
+@pytest.mark.parametrize(argnames="strict_mode", argvalues=[False, True])
+def test_swa_rejects_unsupported_attention_masks(
+    make_qkv: MakeQKV, attn_mask_shape: tuple[int, ...], strict_mode: bool
+) -> None:
+    """Checks that SlidingWindowAttention rejects unsupported mask shapes."""
+    query, key, value = make_qkv(num_queries=8, num_keys=8)
+    attn_mask = torch.zeros(size=attn_mask_shape, dtype=torch.bool)
+    attention = SlidingWindowAttention(window_size=2, strict_mode=strict_mode)
+
+    with pytest.raises(ValueError) as error:
+        attention(query=query, key=key, value=value, attn_mask=attn_mask)
+
+    assert str(error.value) == (
+        "Sliding window attention only supports key-padding masks shaped "
+        f"[batch_size, 1, 1, num_keys]; got shape {attn_mask_shape}."
+    )
