@@ -244,3 +244,16 @@ def test_swa_zeros_fully_masked_query_rows(make_qkv: MakeQKV) -> None:
         actual=output[0, :, 5:], expected=torch.zeros_like(output[0, :, 5:])
     )
     assert all(torch.isfinite(input=gradient).all() for gradient in gradients)
+
+
+def test_swa_supports_different_value_head_dimension(make_qkv: MakeQKV) -> None:
+    """Checks SlidingWindowAttention with a narrower value head dimension."""
+    query, key, value = make_qkv(num_queries=10, num_keys=10)
+    attention = SlidingWindowAttention(window_size=2)
+
+    output = attention(query=query, key=key, value=value[..., :4])
+
+    # Each output channel only mixes the same value channel, so the
+    # equal-width path cut down to the first channels is the expected result.
+    expected = attention(query=query, key=key, value=value)[..., :4]
+    torch.testing.assert_close(actual=output, expected=expected)
