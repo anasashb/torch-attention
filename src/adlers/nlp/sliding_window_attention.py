@@ -247,6 +247,28 @@ class SlidingWindowAttention(AttentionBase):
         )
         self.window_size = window_size
 
+    def forward(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None = None,
+    ) -> Tensor:
+        """Computes sliding window attention."""
+        if attn_mask is not None and not self.strict_mode:
+            self._validate_attn_mask_shape(
+                query=query,
+                key=key,
+                attn_mask=attn_mask,
+            )
+
+        return super().forward(
+            query=query,
+            key=key,
+            value=value,
+            attn_mask=attn_mask,
+        )
+
     def _validate_shapes(
         self,
         query: Tensor,
@@ -270,6 +292,29 @@ class SlidingWindowAttention(AttentionBase):
                 f"sequence lengths; got query length {num_queries} and key "
                 f"length {num_keys}. Use the same sequence length for both "
                 "tensors."
+            )
+
+    @staticmethod
+    def _validate_attn_mask_shape(
+        query: Tensor,
+        key: Tensor,
+        attn_mask: Tensor | None,
+    ) -> None:
+        """Validates sliding window attention's key-padding mask shape."""
+        if attn_mask is None:
+            return
+
+        expected_mask_shape = (
+            query.shape[0],
+            1,
+            1,
+            key.shape[-2],
+        )
+        if attn_mask.shape != expected_mask_shape:
+            raise ValueError(
+                "Sliding window attention only supports key-padding masks "
+                "shaped [batch_size, 1, 1, num_keys]; "
+                f"got shape {tuple(attn_mask.shape)}."
             )
 
     def _attend(
