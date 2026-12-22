@@ -233,6 +233,7 @@ class SlidingWindowAttention(AttentionBase):
     def __init__(
         self,
         window_size: int = 256,
+        dropout_rate: float = 0.0,
         strict_mode: bool = True,
         custom_scale_factor: float | None = None,
     ) -> None:
@@ -243,6 +244,7 @@ class SlidingWindowAttention(AttentionBase):
             )
 
         super().__init__(
+            dropout_rate=dropout_rate,
             strict_mode=strict_mode,
             custom_scale_factor=custom_scale_factor,
         )
@@ -360,6 +362,7 @@ class SlidingWindowAttention(AttentionBase):
         attn_weights = attn_weights.masked_fill(
             mask=fully_masked_rows, value=0.0
         )
+        attn_weights = self.dropout(input=attn_weights)
         output = _sliding_chunks_matmul_pv(
             attn_weights=attn_weights, value=value, w=self.window_size
         )
