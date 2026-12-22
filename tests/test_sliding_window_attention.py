@@ -292,3 +292,41 @@ def test_swa_uses_custom_scale_factor(make_qkv: MakeQKV) -> None:
         query=query * 0.5 * math.sqrt(query.shape[-1]), key=key, value=value
     )
     torch.testing.assert_close(actual=output, expected=expected)
+
+
+@pytest.mark.parametrize(
+    argnames="device",
+    argvalues=[
+        pytest.param(torch.device("cpu"), id="cpu"),
+        pytest.param(
+            torch.device("cuda"),
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="CUDA is not available"
+            ),
+            id="cuda",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    argnames="dtype", argvalues=[torch.float64, torch.float16, torch.bfloat16]
+)
+def test_swa_preserves_device_and_dtype(
+    make_qkv: MakeQKV, dtype: torch.dtype, device: torch.device
+) -> None:
+    """Checks that SlidingWindowAttention keeps the input device and dtype."""
+    query, key, value = (
+        tensor.to(device=device, dtype=dtype)
+        for tensor in make_qkv(batch_size=2, num_queries=10, num_keys=10)
+    )
+    key_padding_mask = torch.zeros(
+        size=(2, 1, 1, 10), dtype=torch.bool, device=device
+    )
+    key_padding_mask[..., 0] = True
+
+    output = SlidingWindowAttention(window_size=2)(
+        query=query, key=key, value=value, attn_mask=key_padding_mask
+    )
+
+    assert output.device == query.device
+    assert output.dtype == dtype
+    assert torch.isfinite(input=output).all()
