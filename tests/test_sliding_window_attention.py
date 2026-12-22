@@ -277,3 +277,18 @@ def test_swa_applies_dropout_only_during_training(
             query=query, key=key, value=value
         )
     torch.testing.assert_close(actual=output, expected=expected_output)
+
+
+def test_swa_uses_custom_scale_factor(make_qkv: MakeQKV) -> None:
+    """Checks that a custom scale factor replaces the default scaling."""
+    query, key, value = make_qkv(num_queries=10, num_keys=10)
+    attention = SlidingWindowAttention(window_size=2, custom_scale_factor=0.5)
+
+    output = attention(query=query, key=key, value=value)
+
+    # The default scale is 1/sqrt(head_dim), so pre-multiplying the query
+    # by sqrt(head_dim) turns it into a scale of 0.5.
+    expected = SlidingWindowAttention(window_size=2)(
+        query=query * 0.5 * math.sqrt(query.shape[-1]), key=key, value=value
+    )
+    torch.testing.assert_close(actual=output, expected=expected)
