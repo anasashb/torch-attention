@@ -144,3 +144,13 @@ def test_swa_rejects_mismatched_query_and_key_lengths(
         "lengths; got query length 12 and key length 8. Use the same "
         "sequence length for both tensors."
     )
+
+
+def test_swa_rejects_invalid_window_size() -> None:
+    """Checks that SlidingWindowAttention needs a positive window size."""
+    with pytest.raises(ValueError) as error:
+        SlidingWindowAttention(window_size=0)
+
+    assert str(error.value) == (
+        "SlidingWindowAttention window_size must be greater than 0; got 0."
+    )
