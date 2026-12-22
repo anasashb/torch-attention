@@ -111,7 +111,6 @@ def _sliding_chunks_matmul_qk(
     with an overlap of size w"""
     batch_size, num_heads, num_queries, head_dim = query.shape
     _, _, num_keys, _ = key.shape
-    assert query.size() == key.size()
 
     chunks_count = num_queries // w - 1
 
@@ -241,6 +240,31 @@ class SlidingWindowAttention(AttentionBase):
             custom_scale_factor=custom_scale_factor,
         )
         self.window_size = window_size
+
+    def _validate_shapes(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None,
+    ) -> None:
+        """Validates tensor shapes for sliding window attention."""
+        super()._validate_shapes(
+            query=query,
+            key=key,
+            value=value,
+            attn_mask=attn_mask,
+        )
+
+        num_queries = query.shape[-2]
+        num_keys = key.shape[-2]
+        if num_queries != num_keys:
+            raise ValueError(
+                "Sliding window attention requires matching query and key "
+                f"sequence lengths; got query length {num_queries} and key "
+                f"length {num_keys}. Use the same sequence length for both "
+                "tensors."
+            )
 
     def _attend(
         self,
