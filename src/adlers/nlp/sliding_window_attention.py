@@ -212,18 +212,21 @@ def _sliding_chunks_matmul_pv(
     return context.view(size=(batch_size, num_heads, num_values, head_dim))
 
 
-def _mask_padded_keys(scores: Tensor, num_keys: int, w: int) -> Tensor:
+def _mask_padded_keys(
+    scores: Tensor, key_padding_mask: Tensor, num_queries: int, w: int
+) -> Tensor:
     """Masks padded keys in the banded scores of unpadded queries."""
     _, _, padded_length, _ = scores.shape
     query_positions = torch.arange(end=padded_length, device=scores.device)
     key_offsets = torch.arange(start=-w, end=w + 1, device=scores.device)
     key_positions = query_positions[:, None] + key_offsets[None, :]
-    # we don't mask padded rows to make sure we don't end possibly end up with
-    # with a row that is fully masked
-    is_padded_key = (key_positions >= num_keys) & (
-        query_positions[:, None] < num_keys
-    )
-    return scores.masked_fill(mask=is_padded_key, value=-float("inf"))
+    # Positions outside the sequence are already masked, so clamping them
+    # only keeps the lookup in range.
+    key_positions = key_positions.clamp(min=0, max=padded_length - 1)
+    is_padded_key = key_padding_mask[:, key_positions]
+    # We don't mask padded rows, so that no row ends up fully masked.
+    is_padded_key = is_padded_key & (query_positions[:, None] < num_queries)
+    return scores.masked_fill(mask=is_padded_key[:, None], value=-float("inf"))
 
 
 class SlidingWindowAttention(AttentionBase):
@@ -325,18 +328,31 @@ class SlidingWindowAttention(AttentionBase):
         attn_mask: Tensor | None,
     ) -> Tensor:
         _, _, num_queries, _ = query.shape
-        _, _, num_keys, _ = key.shape
-        padding = (0, 0, 0, -num_queries % (2 * self.window_size))
+        batch_size, _, num_keys, _ = key.shape
+        num_padded = -num_queries % (2 * self.window_size)
+        padding = (0, 0, 0, num_padded)
         query = F.pad(input=query, pad=padding)
         key = F.pad(input=key, pad=padding)
         value = F.pad(input=value, pad=padding)
+        # True marks the caller's masked keys and the keys added as padding.
+        key_padding_mask = key.new_ones(
+            size=(batch_size, num_keys + num_padded), dtype=torch.bool
+        )
+        key_padding_mask[:, :num_keys] = (
+            False
+            if attn_mask is None
+            else attn_mask.reshape(shape=(batch_size, num_keys))
+        )
 
         query = query * self._get_scale_factor(key=key)
         scores = _sliding_chunks_matmul_qk(
             query=query, key=key, w=self.window_size, padding_value=0
         )
         scores = _mask_padded_keys(
-            scores=scores, num_keys=num_keys, w=self.window_size
+            scores=scores,
+            key_padding_mask=key_padding_mask,
+            num_queries=num_queries,
+            w=self.window_size,
         )
         attn_weights = F.softmax(input=scores, dim=-1)
         output = _sliding_chunks_matmul_pv(
