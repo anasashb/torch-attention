@@ -12,6 +12,8 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
+from adlers.shared._attention_base import AttentionBase
+
 
 @lru_cache
 def _get_invalid_locations_mask(
@@ -211,3 +213,35 @@ def _sliding_chunks_matmul_pv(
         "bcwd,bcdh->bcwh", (skewed_attn_weights, chunk_value)
     )
     return context.view(size=(batch_size, num_heads, num_values, head_dim))
+
+
+class SlidingWindowAttention(AttentionBase):
+    """Longformer sliding window attention."""
+
+    def __init__(
+        self,
+        window_size: int = 256,
+        strict_mode: bool = True,
+        custom_scale_factor: float | None = None,
+    ) -> None:
+        super().__init__(
+            strict_mode=strict_mode,
+            custom_scale_factor=custom_scale_factor,
+        )
+        self.window_size = window_size
+
+    def _attend(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        attn_mask: Tensor | None,
+    ) -> Tensor:
+        query = query * self._get_scale_factor(key=key)
+        scores = _sliding_chunks_matmul_qk(
+            query=query, key=key, w=self.window_size, padding_value=0
+        )
+        attn_weights = F.softmax(input=scores, dim=-1)
+        return _sliding_chunks_matmul_pv(
+            attn_weights=attn_weights, value=value, w=self.window_size
+        )
