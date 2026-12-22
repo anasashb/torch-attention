@@ -235,6 +235,12 @@ class SlidingWindowAttention(AttentionBase):
         strict_mode: bool = True,
         custom_scale_factor: float | None = None,
     ) -> None:
+        if window_size <= 0:
+            raise ValueError(
+                "SlidingWindowAttention window_size must be greater than 0; "
+                f"got {window_size}."
+            )
+
         super().__init__(
             strict_mode=strict_mode,
             custom_scale_factor=custom_scale_factor,
