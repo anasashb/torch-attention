@@ -180,3 +180,47 @@ def test_swa_rejects_unsupported_attention_masks(
         "Sliding window attention only supports key-padding masks shaped "
         f"[batch_size, 1, 1, num_keys]; got shape {attn_mask_shape}."
     )
+
+
+def test_swa_matches_banded_sdpa_with_key_padding_mask(
+    make_qkv: MakeQKV,
+) -> None:
+    """Checks SlidingWindowAttention with a key-padding mask against SDPA."""
+    window_size = 2
+    sequence_length = 10
+    query, key, value = make_qkv(
+        batch_size=2, num_queries=sequence_length, num_keys=sequence_length
+    )
+    inputs = [tensor.requires_grad_() for tensor in (query, key, value)]
+    loss_weights = torch.randn(
+        size=query.shape, generator=torch.Generator().manual_seed(66)
+    )
+    # ADLERS masks mark keys to leave out. Every query keeps a visible key.
+    key_padding_mask = torch.zeros(
+        size=(2, 1, 1, sequence_length), dtype=torch.bool
+    )
+    key_padding_mask[0, 0, 0, [1, 4, 9]] = True
+    key_padding_mask[1, 0, 0, [6, 7]] = True
+    # SDPA boolean masks mark positions that may be attended to.
+    positions = torch.arange(end=sequence_length)
+    in_window = (positions[:, None] - positions[None, :]).abs() <= window_size
+    attention = SlidingWindowAttention(window_size=window_size)
+
+    output = attention(
+        query=query, key=key, value=value, attn_mask=key_padding_mask
+    )
+    expected = F.scaled_dot_product_attention(
+        query=query,
+        key=key,
+        value=value,
+        attn_mask=in_window & ~key_padding_mask,
+    )
+    gradients = torch.autograd.grad(
+        outputs=torch.sum(input=output * loss_weights), inputs=inputs
+    )
+    expected_gradients = torch.autograd.grad(
+        outputs=torch.sum(input=expected * loss_weights), inputs=inputs
+    )
+
+    torch.testing.assert_close(actual=output, expected=expected)
+    torch.testing.assert_close(actual=gradients, expected=expected_gradients)
