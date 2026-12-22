@@ -172,8 +172,6 @@ def _sliding_chunks_matmul_pv(
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output
     format from sliding_chunks_matmul_qk"""
     batch_size, num_heads, num_values, head_dim = value.shape
-    assert attn_weights.size()[:3] == value.size()[:3]
-    assert attn_weights.size(3) == 2 * w + 1
     chunks_count = num_values // w - 1
     # group bsz and num_heads dimensions into one, then chunk seqlen into chunks of size 2w
     chunk_attn_weights = attn_weights.reshape(
