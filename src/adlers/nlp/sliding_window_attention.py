@@ -111,7 +111,6 @@ def _sliding_chunks_matmul_qk(
     with an overlap of size w"""
     batch_size, num_heads, num_queries, head_dim = query.shape
     _, _, num_keys, _ = key.shape
-    assert num_queries % (w * 2) == 0
     assert query.size() == key.size()
 
     chunks_count = num_queries // w - 1
@@ -174,7 +173,6 @@ def _sliding_chunks_matmul_pv(
     """Same as sliding_chunks_matmul_qk but for prob and value tensors. It is expecting the same output
     format from sliding_chunks_matmul_qk"""
     batch_size, num_heads, num_values, head_dim = value.shape
-    assert num_values % (w * 2) == 0
     assert attn_weights.size()[:3] == value.size()[:3]
     assert attn_weights.size(3) == 2 * w + 1
     chunks_count = num_values // w - 1
@@ -215,6 +213,20 @@ def _sliding_chunks_matmul_pv(
     return context.view(size=(batch_size, num_heads, num_values, head_dim))
 
 
+def _mask_padded_keys(scores: Tensor, num_keys: int, w: int) -> Tensor:
+    """Masks padded keys in the banded scores of unpadded queries."""
+    _, _, padded_length, _ = scores.shape
+    query_positions = torch.arange(end=padded_length, device=scores.device)
+    key_offsets = torch.arange(start=-w, end=w + 1, device=scores.device)
+    key_positions = query_positions[:, None] + key_offsets[None, :]
+    # we don't mask padded rows to make sure we don't end possibly end up with
+    # with a row that is fully masked
+    is_padded_key = (key_positions >= num_keys) & (
+        query_positions[:, None] < num_keys
+    )
+    return scores.masked_fill(mask=is_padded_key, value=-float("inf"))
+
+
 class SlidingWindowAttention(AttentionBase):
     """Longformer sliding window attention."""
 
@@ -237,11 +249,22 @@ class SlidingWindowAttention(AttentionBase):
         value: Tensor,
         attn_mask: Tensor | None,
     ) -> Tensor:
+        _, _, num_queries, _ = query.shape
+        _, _, num_keys, _ = key.shape
+        padding = (0, 0, 0, -num_queries % (2 * self.window_size))
+        query = F.pad(input=query, pad=padding)
+        key = F.pad(input=key, pad=padding)
+        value = F.pad(input=value, pad=padding)
+
         query = query * self._get_scale_factor(key=key)
         scores = _sliding_chunks_matmul_qk(
             query=query, key=key, w=self.window_size, padding_value=0
         )
+        scores = _mask_padded_keys(
+            scores=scores, num_keys=num_keys, w=self.window_size
+        )
         attn_weights = F.softmax(input=scores, dim=-1)
-        return _sliding_chunks_matmul_pv(
+        output = _sliding_chunks_matmul_pv(
             attn_weights=attn_weights, value=value, w=self.window_size
         )
+        return output[:, :, :num_queries]
