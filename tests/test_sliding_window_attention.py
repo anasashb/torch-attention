@@ -224,3 +224,23 @@ def test_swa_matches_banded_sdpa_with_key_padding_mask(
 
     torch.testing.assert_close(actual=output, expected=expected)
     torch.testing.assert_close(actual=gradients, expected=expected_gradients)
+
+
+def test_swa_zeros_fully_masked_query_rows(make_qkv: MakeQKV) -> None:
+    """Checks that queries with every key masked give zeros, not NaN."""
+    query, key, value = make_qkv(batch_size=2, num_queries=8, num_keys=8)
+    inputs = [tensor.requires_grad_() for tensor in (query, key, value)]
+    key_padding_mask = torch.zeros(size=(2, 1, 1, 8), dtype=torch.bool)
+    key_padding_mask[0, 0, 0, 3:] = True
+    attention = SlidingWindowAttention(window_size=2)
+
+    output = attention(
+        query=query, key=key, value=value, attn_mask=key_padding_mask
+    )
+    gradients = torch.autograd.grad(outputs=output.sum(), inputs=inputs)
+
+    # Queries 5 to 7 of the first batch item see only masked keys.
+    torch.testing.assert_close(
+        actual=output[0, :, 5:], expected=torch.zeros_like(output[0, :, 5:])
+    )
+    assert all(torch.isfinite(input=gradient).all() for gradient in gradients)
