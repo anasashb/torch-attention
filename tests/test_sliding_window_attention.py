@@ -257,3 +257,23 @@ def test_swa_supports_different_value_head_dimension(make_qkv: MakeQKV) -> None:
     # equal-width path cut down to the first channels is the expected result.
     expected = attention(query=query, key=key, value=value)[..., :4]
     torch.testing.assert_close(actual=output, expected=expected)
+
+
+@pytest.mark.parametrize(argnames="training", argvalues=[True, False])
+def test_swa_applies_dropout_only_during_training(
+    make_qkv: MakeQKV, training: bool
+) -> None:
+    """Checks that configured dropout applies in training but not evaluation."""
+    query, key, value = make_qkv(num_queries=10, num_keys=10)
+    attention = SlidingWindowAttention(window_size=2, dropout_rate=1.0)
+    attention.train(mode=training)
+
+    output = attention(query=query, key=key, value=value)
+
+    if training:
+        expected_output = torch.zeros_like(input=output)
+    else:
+        expected_output = SlidingWindowAttention(window_size=2)(
+            query=query, key=key, value=value
+        )
+    torch.testing.assert_close(actual=output, expected=expected_output)
