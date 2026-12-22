@@ -1,5 +1,6 @@
 import math
 
+import pytest
 import torch
 import torch.nn.functional as F
 
@@ -86,3 +87,43 @@ def test_swa_class_matches_functions_on_scaled_query(make_qkv: MakeQKV) -> None:
         attn_weights=attn_weights, value=value, w=window_size
     )
     torch.testing.assert_close(actual=output, expected=expected)
+
+
+@pytest.mark.parametrize(
+    argnames="sequence_length",
+    argvalues=[
+        pytest.param(8, id="multiple-of-two-windows"),
+        pytest.param(10, id="padded"),
+        pytest.param(5, id="padding-longer-than-window"),
+    ],
+)
+def test_swa_matches_banded_sdpa(
+    make_qkv: MakeQKV, sequence_length: int
+) -> None:
+    """Checks SlidingWindowAttention values and gradients on any length."""
+    window_size = 2
+    query, key, value = make_qkv(
+        num_queries=sequence_length, num_keys=sequence_length
+    )
+    inputs = [tensor.requires_grad_() for tensor in (query, key, value)]
+    loss_weights = torch.randn(
+        size=query.shape, generator=torch.Generator().manual_seed(66)
+    )
+    # SDPA boolean masks mark positions that may be attended to.
+    positions = torch.arange(end=sequence_length)
+    in_window = (positions[:, None] - positions[None, :]).abs() <= window_size
+    attention = SlidingWindowAttention(window_size=window_size)
+
+    output = attention(query=query, key=key, value=value)
+    expected = F.scaled_dot_product_attention(
+        query=query, key=key, value=value, attn_mask=in_window
+    )
+    gradients = torch.autograd.grad(
+        outputs=torch.sum(input=output * loss_weights), inputs=inputs
+    )
+    expected_gradients = torch.autograd.grad(
+        outputs=torch.sum(input=expected * loss_weights), inputs=inputs
+    )
+
+    torch.testing.assert_close(actual=output, expected=expected)
+    torch.testing.assert_close(actual=gradients, expected=expected_gradients)
