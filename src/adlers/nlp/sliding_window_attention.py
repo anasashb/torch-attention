@@ -223,10 +223,16 @@ class SlidingWindowAttention(AttentionBase):
     def __init__(
         self,
         window_size: int = 256,
+        is_causal: bool = False,
         dropout_rate: float = 0.0,
         strict_mode: bool = True,
         custom_scale_factor: float | None = None,
     ) -> None:
+        if is_causal:
+            raise ValueError(
+                "Sliding window attention does not support causal masking; "
+                "got is_causal=True. Set is_causal=False."
+            )
         if window_size <= 0:
             raise ValueError(
                 "SlidingWindowAttention window_size must be greater than 0; "
@@ -234,6 +240,7 @@ class SlidingWindowAttention(AttentionBase):
             )
 
         super().__init__(
+            is_causal=is_causal,
             dropout_rate=dropout_rate,
             strict_mode=strict_mode,
             custom_scale_factor=custom_scale_factor,
