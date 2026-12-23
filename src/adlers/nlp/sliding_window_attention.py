@@ -17,8 +17,8 @@ from adlers.shared._attention_base import AttentionBase
 
 @lru_cache
 def _get_invalid_locations_mask(
-    w: int, autoregressive: bool, device: torch.device
-) -> tuple[Tensor, Tensor | None]:
+    w: int, device: torch.device
+) -> tuple[Tensor, Tensor]:
     diagonals_list = []
     for j in range(-w, 1):
         diagonal_mask = torch.zeros(size=(w,), device="cpu", dtype=torch.uint8)
@@ -27,21 +27,16 @@ def _get_invalid_locations_mask(
     mask = torch.stack(tensors=diagonals_list, dim=-1)
     mask = mask[None, None, :, :]
 
-    ending_mask = (
-        None
-        if autoregressive
-        else mask.flip(dims=(2, 3)).bool().to(device=device)
-    )
+    ending_mask = mask.flip(dims=(2, 3)).bool().to(device=device)
     return mask.bool().to(device=device), ending_mask
 
 
 def _mask_invalid_locations(
     input_tensor: Tensor,
     w: int,
-    autoregressive: bool,
 ) -> None:
     beginning_mask, ending_mask = _get_invalid_locations_mask(
-        w=w, autoregressive=autoregressive, device=input_tensor.device
+        w=w, device=input_tensor.device
     )
     seq_len = input_tensor.size(dim=2)
     beginning_input = input_tensor[:, :, :w, : w + 1]
@@ -49,12 +44,9 @@ def _mask_invalid_locations(
         size=beginning_input.size()
     )
     beginning_input.masked_fill_(mask=beginning_mask, value=-float("inf"))
-    if not autoregressive and ending_mask is not None:
-        ending_input = input_tensor[:, :, -w:, -(w + 1) :]
-        ending_mask = ending_mask[:, :, -seq_len:].expand(
-            size=ending_input.size()
-        )
-        ending_input.masked_fill_(mask=ending_mask, value=-float("inf"))
+    ending_input = input_tensor[:, :, -w:, -(w + 1) :]
+    ending_mask = ending_mask[:, :, -seq_len:].expand(size=ending_input.size())
+    ending_input.masked_fill_(mask=ending_mask, value=-float("inf"))
 
 
 def _skew(
@@ -160,9 +152,7 @@ def _sliding_chunks_matmul_qk(
         size=(batch_size, num_heads, num_queries, 2 * w + 1)
     )
 
-    _mask_invalid_locations(
-        input_tensor=diagonal_scores, w=w, autoregressive=False
-    )
+    _mask_invalid_locations(input_tensor=diagonal_scores, w=w)
     return diagonal_scores
 
 
