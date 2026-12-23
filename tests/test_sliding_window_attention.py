@@ -4,8 +4,8 @@ import pytest
 import torch
 import torch.nn.functional as F
 
+from adlers.nlp import SlidingWindowAttention
 from adlers.nlp.sliding_window_attention import (
-    SlidingWindowAttention,
     _sliding_chunks_matmul_pv,
     _sliding_chunks_matmul_qk,
 )
