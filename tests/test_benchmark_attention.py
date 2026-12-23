@@ -57,8 +57,10 @@ def test_attention_latency_benchmark(
     assert "ADLERS Local 2D" in output
     if causal_args:
         assert "ADLERS XCA" not in output
+        assert "ADLERS SWA" not in output
     else:
         assert "ADLERS XCA" in output
+        assert "ADLERS SWA" in output
     assert "inference" in output
     assert "training" in output
     assert "1x1x2x2" in output
