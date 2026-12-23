@@ -330,3 +330,17 @@ def test_swa_preserves_device_and_dtype(
     assert output.device == query.device
     assert output.dtype == dtype
     assert torch.isfinite(input=output).all()
+
+
+@pytest.mark.parametrize(argnames="strict_mode", argvalues=[False, True])
+def test_swa_rejects_causal_mode(strict_mode: bool) -> None:
+    """Checks that SlidingWindowAttention rejects causal mode."""
+    with pytest.raises(ValueError) as error:
+        SlidingWindowAttention(
+            window_size=2, is_causal=True, strict_mode=strict_mode
+        )
+
+    assert str(error.value) == (
+        "Sliding window attention does not support causal masking; "
+        "got is_causal=True. Set is_causal=False."
+    )
