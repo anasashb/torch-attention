@@ -6,8 +6,6 @@
 # This file has been modified for ADLERS.
 # See LICENSES/Apache-2.0.txt and NOTICE.
 
-from functools import lru_cache
-
 import torch
 import torch.nn.functional as F
 from torch import Tensor
@@ -15,20 +13,17 @@ from torch import Tensor
 from adlers.shared._attention_base import AttentionBase
 
 
-@lru_cache
 def _get_invalid_locations_mask(
     w: int, device: torch.device
 ) -> tuple[Tensor, Tensor]:
-    diagonals_list = []
-    for j in range(-w, 1):
-        diagonal_mask = torch.zeros(size=(w,), device="cpu", dtype=torch.uint8)
-        diagonal_mask[:-j] = 1
-        diagonals_list.append(diagonal_mask)
-    mask = torch.stack(tensors=diagonals_list, dim=-1)
-    mask = mask[None, None, :, :]
+    rows = torch.arange(end=w, device=device)[:, None]
+    columns = torch.arange(end=w + 1, device=device)[None, :]
+    # Column c holds the key at offset c - w, which lies before position 0
+    # whenever row + c < w.
+    mask = (rows + columns < w)[None, None, :, :]
 
-    ending_mask = mask.flip(dims=(2, 3)).bool().to(device=device)
-    return mask.bool().to(device=device), ending_mask
+    ending_mask = mask.flip(dims=(2, 3))
+    return mask, ending_mask
 
 
 def _mask_invalid_locations(
