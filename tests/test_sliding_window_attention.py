@@ -362,6 +362,10 @@ def test_swa_trains_after_running_in_inference_mode(make_qkv: MakeQKV) -> None:
     assert torch.isfinite(input=gradient).all()
 
 
+@pytest.mark.filterwarnings(
+    "ignore:Dynamo detected a call to a `functools[.]lru_cache`-wrapped "
+    "function:UserWarning:torch[.]_dynamo[.]variables[.]functions"
+)
 def test_swa_supports_torch_compile_fullgraph_capture(
     make_qkv: MakeQKV,
 ) -> None:
