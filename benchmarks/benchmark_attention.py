@@ -24,6 +24,7 @@ from adlers import (
     LocalAttention2d,
     ProbSparseAttention,
     ScaledDotProductAttention,
+    SlidingWindowAttention,
 )
 from adlers.shared._attention_base import AttentionBase
 
@@ -42,6 +43,7 @@ _MECHANISM_LABELS = {
     "adlers-xca": "ADLERS XCA (fixed)",
     "adlers-local-1d": "ADLERS Local 1D",
     "adlers-local-2d": "ADLERS Local 2D",
+    "adlers-sliding-window": "ADLERS SWA",
 }
 _SCHEMA_VERSION = 1
 _SEED = 66
@@ -187,6 +189,7 @@ def _make_attention_call(
             LocalAttention2d,
             grid_shape=_grid_shape(sequence_length=query.shape[2]),
         ),
+        "adlers-sliding-window": SlidingWindowAttention,
     }
     attention = constructors[mechanism](
         is_causal=is_causal,
@@ -469,7 +472,10 @@ def main(argv: list[str] | None = None) -> None:
         else tuple(
             mechanism
             for mechanism in _MECHANISM_LABELS
-            if not (is_causal and mechanism == "adlers-xca")
+            if not (
+                is_causal
+                and mechanism in ("adlers-xca", "adlers-sliding-window")
+            )
         )
     )
 
