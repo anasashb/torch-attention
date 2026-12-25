@@ -344,3 +344,19 @@ def test_swa_rejects_causal_mode(strict_mode: bool) -> None:
         "Sliding window attention does not support causal masking; "
         "got is_causal=True. Set is_causal=False."
     )
+
+
+def test_swa_trains_after_running_in_inference_mode(make_qkv: MakeQKV) -> None:
+    """Checks that an inference-mode call does not break later training."""
+    # No other test uses window_size=3, so nothing built by earlier tests is
+    # reused here.
+    attention = SlidingWindowAttention(window_size=3)
+    query, key, value = make_qkv(num_queries=6, num_keys=6)
+    with torch.inference_mode():
+        attention(query=query, key=key, value=value)
+
+    query.requires_grad_()
+    output = attention(query=query, key=key, value=value)
+    (gradient,) = torch.autograd.grad(outputs=output.sum(), inputs=query)
+
+    assert torch.isfinite(input=gradient).all()
