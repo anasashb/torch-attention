@@ -360,3 +360,27 @@ def test_swa_trains_after_running_in_inference_mode(make_qkv: MakeQKV) -> None:
     (gradient,) = torch.autograd.grad(outputs=output.sum(), inputs=query)
 
     assert torch.isfinite(input=gradient).all()
+
+
+def test_swa_supports_torch_compile_fullgraph_capture(
+    make_qkv: MakeQKV,
+) -> None:
+    """Checks full-graph torch.compile capture."""
+    query, key, value = make_qkv(batch_size=2, num_queries=10, num_keys=10)
+    key_padding_mask = torch.zeros(size=(2, 1, 1, 10), dtype=torch.bool)
+    key_padding_mask[..., -1] = True
+    attention = SlidingWindowAttention(window_size=2)
+    compiled_attention = torch.compile(
+        model=attention,
+        backend="eager",
+        fullgraph=True,
+    )
+
+    expected_output = attention(
+        query=query, key=key, value=value, attn_mask=key_padding_mask
+    )
+    output = compiled_attention(
+        query=query, key=key, value=value, attn_mask=key_padding_mask
+    )
+
+    torch.testing.assert_close(actual=output, expected=expected_output)
